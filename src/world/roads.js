@@ -2,36 +2,70 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THEME } from '../render/theme.js';
 import { latLonToXZ, ringToPoints } from './coords.js';
+import {
+  clipPolygonRingsToBounds,
+  clipSegmentToBounds,
+  RAIA_PATH_ID
+} from './scope.js';
 
 const ASPHALT_WIDTHS = {
   motorway: 14,
+  motorway_link: 11,
   trunk: 14,
+  trunk_link: 11,
   primary: 11,
+  primary_link: 11,
   secondary: 11,
   secondary_link: 11,
   tertiary: 8.5,
   tertiary_link: 8.5,
   unclassified: 8.5,
   residential: 8.5,
+  busway: 8.5,
   service: 5.5,
   living_street: 5.5
 };
 
+const PAVED_SURFACES = new Set(['paving_stones', 'concrete', 'sett']);
+const DRIVABLE_HIGHWAYS = new Set([
+  'motorway',
+  'motorway_link',
+  'trunk',
+  'trunk_link',
+  'primary',
+  'primary_link',
+  'secondary',
+  'secondary_link',
+  'tertiary',
+  'tertiary_link',
+  'unclassified',
+  'residential',
+  'living_street',
+  'service',
+  'busway',
+  'road'
+]);
+
 const PATH_WIDTH = 3.0;
 const MIN_SEGMENT_LENGTH = 0.05;
 
-function getRoadStyle(highway) {
-  if (Object.prototype.hasOwnProperty.call(ASPHALT_WIDTHS, highway)) {
-    return {
-      width: ASPHALT_WIDTHS[highway],
-      isAsphalt: true,
-      y: 0.03
-    };
-  }
+export function isDrivableHighway(highway) {
+  return DRIVABLE_HIGHWAYS.has(highway);
+}
+
+function getRoadStyle(highway, surface) {
+  const isPavingSurface =
+    PAVED_SURFACES.has(surface) || surface?.startsWith('concrete:');
+  const isAsphalt = isPavingSurface
+    ? false
+    : surface === 'asphalt' || Object.prototype.hasOwnProperty.call(ASPHALT_WIDTHS, highway);
+  const isDrivable = isDrivableHighway(highway);
+
   return {
-    width: PATH_WIDTH,
-    isAsphalt: false,
-    y: 0.035
+    width: ASPHALT_WIDTHS[highway] || PATH_WIDTH,
+    isAsphalt,
+    isDrivable,
+    y: isAsphalt ? 0.03 : 0.034
   };
 }
 
@@ -93,10 +127,16 @@ function ensureWinding(points, counterClockwise) {
   return points;
 }
 
-function createPolygonGeometry(rings, y) {
+function createPolygonGeometry(rings, y, bounds = null) {
   if (!Array.isArray(rings) || rings.length === 0) return null;
 
-  const outerXZ = ringToPoints(rings[0]);
+  const worldRings = rings.map((ring) => ringToPoints(ring));
+  const clippedRings = bounds
+    ? clipPolygonRingsToBounds(worldRings, bounds)
+    : worldRings;
+  if (clippedRings.length === 0) return null;
+
+  const outerXZ = clippedRings[0];
   if (outerXZ.length < 3) return null;
 
   const outer = ensureWinding(
@@ -105,8 +145,8 @@ function createPolygonGeometry(rings, y) {
   );
   const shape = new THREE.Shape(outer);
 
-  for (let i = 1; i < rings.length; i += 1) {
-    const holeXZ = ringToPoints(rings[i]);
+  for (let i = 1; i < clippedRings.length; i += 1) {
+    const holeXZ = clippedRings[i];
     if (holeXZ.length < 3) continue;
     const hole = ensureWinding(
       holeXZ.map((p) => new THREE.Vector2(p.x, -p.z)),
@@ -144,10 +184,15 @@ function buildRoadMesh(scene, geometries, color) {
   return mesh;
 }
 
-export function createRoads(scene, geojson) {
+export function createRoads(
+  scene,
+  geojson,
+  { bounds = null, keepFeatureIds = [RAIA_PATH_ID] } = {}
+) {
   const asphaltGeometries = [];
   const pathGeometries = [];
   const roadSegments = [];
+  const preservedIds = new Set(keepFeatureIds);
 
   const features = geojson && Array.isArray(geojson.features) ? geojson.features : [];
 
@@ -156,37 +201,57 @@ export function createRoads(scene, geojson) {
     const highway = props && props.highway;
     if (!highway || !feature.geometry) continue;
 
-    const style = getRoadStyle(highway);
+    const style = getRoadStyle(highway, props.surface);
     const halfWidth = style.width / 2;
     const geometryType = feature.geometry.type;
+    const featureId = props['@id'];
+    const preserveFeature = preservedIds.has(featureId);
 
-    if (geometryType === 'LineString') {
-      const coordinates = feature.geometry.coordinates || [];
+    if (geometryType === 'LineString' || geometryType === 'MultiLineString') {
+      const lines = geometryType === 'LineString'
+        ? [feature.geometry.coordinates || []]
+        : feature.geometry.coordinates || [];
       const targetGeometries = style.isAsphalt ? asphaltGeometries : pathGeometries;
 
-      for (let i = 0; i < coordinates.length - 1; i += 1) {
-        const p1 = latLonToXZ(coordinates[i][0], coordinates[i][1]);
-        const p2 = latLonToXZ(coordinates[i + 1][0], coordinates[i + 1][1]);
-        const length = Math.hypot(p2.x - p1.x, p2.z - p1.z);
-        if (length < MIN_SEGMENT_LENGTH) continue;
+      for (const coordinates of lines) {
+        for (let i = 0; i < coordinates.length - 1; i += 1) {
+          let p1 = latLonToXZ(coordinates[i][0], coordinates[i][1]);
+          let p2 = latLonToXZ(coordinates[i + 1][0], coordinates[i + 1][1]);
+          if (bounds && !preserveFeature) {
+            const clipped = clipSegmentToBounds(p1, p2, bounds);
+            if (!clipped) continue;
+            p1 = clipped.start;
+            p2 = clipped.end;
+          }
 
-        const segmentGeometry = createSegmentGeometry(p1, p2, halfWidth, style.y);
-        if (!segmentGeometry) continue;
+          const length = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+          if (length < MIN_SEGMENT_LENGTH) continue;
 
-        targetGeometries.push(segmentGeometry);
-        roadSegments.push({
-          x1: p1.x,
-          z1: p1.z,
-          x2: p2.x,
-          z2: p2.z,
-          halfWidth,
-          isAsphalt: style.isAsphalt
-        });
+          const segmentGeometry = createSegmentGeometry(p1, p2, halfWidth, style.y);
+          if (!segmentGeometry) continue;
+
+          targetGeometries.push(segmentGeometry);
+          roadSegments.push({
+            id: featureId,
+            x1: p1.x,
+            z1: p1.z,
+            x2: p2.x,
+            z2: p2.z,
+            halfWidth,
+            isAsphalt: style.isAsphalt,
+            isDrivable: style.isDrivable,
+            highway
+          });
+        }
       }
     } else if (geometryType === 'Polygon') {
-      const polygonGeometry = createPolygonGeometry(feature.geometry.coordinates, 0.035);
+      const polygonGeometry = createPolygonGeometry(
+        feature.geometry.coordinates,
+        style.y,
+        bounds && !preserveFeature ? bounds : null
+      );
       if (polygonGeometry) {
-        pathGeometries.push(polygonGeometry);
+        (style.isAsphalt ? asphaltGeometries : pathGeometries).push(polygonGeometry);
       }
     }
   }

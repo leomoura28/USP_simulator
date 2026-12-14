@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THEME } from '../render/theme.js';
 import { latLonToXZ } from '../world/coords.js';
+import { isWithinBounds, POLI_BLOCK_BOUNDS } from '../world/scope.js';
 
 const PILOTIS_HEIGHT = 3.2;
 
@@ -147,7 +148,56 @@ function footprintFrame(points) {
   }
 
   const alpha = 0.5 * Math.atan2(2 * sxz, sxx - szz);
-  return { cx, cz, alpha };
+  const cos = Math.cos(alpha);
+  const sin = Math.sin(alpha);
+  let minU = Infinity;
+  let maxU = -Infinity;
+  let minV = Infinity;
+  let maxV = -Infinity;
+
+  for (const point of points) {
+    const dx = point.x - cx;
+    const dz = point.z - cz;
+    const u = dx * cos + dz * sin;
+    const v = -dx * sin + dz * cos;
+    minU = Math.min(minU, u);
+    maxU = Math.max(maxU, u);
+    minV = Math.min(minV, v);
+    maxV = Math.max(maxV, v);
+  }
+
+  return { cx, cz, alpha, length: maxU - minU, depth: maxV - minV };
+}
+
+function localToWorld(cx, cz, rotY, lx, lz) {
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  return {
+    x: cx + lx * cos + lz * sin,
+    z: cz - lx * sin + lz * cos
+  };
+}
+
+function getBienioBuilding(geojson) {
+  const feature = geojson?.features?.find(
+    (item) => item?.properties?.['@id'] === 'way/147219057'
+  );
+  const geometry = feature?.geometry;
+  if (!geometry || geometry.type !== 'Polygon' || !geometry.coordinates?.[0]) {
+    throw new Error('Missing Polygon geometry for Biênio (way/147219057)');
+  }
+  const height = Number(feature.properties.estimated_height_m);
+  if (!Number.isFinite(height) || height <= 0) {
+    throw new Error('Invalid height for Biênio (way/147219057)');
+  }
+
+  return {
+    id: 'way/147219057',
+    name: feature.properties.name || 'Biênio',
+    height,
+    ring: geometry.coordinates[0],
+    staircase: true
+  };
 }
 
 function paintGeometry(geometry, { color, topColor, bottomColor, gradientHeight = 0 }) {
@@ -377,22 +427,63 @@ function buildPoliBuilding(building, geometries) {
       rotY
     )
   );
+
+  if (building.staircase) {
+    const stairCount = 8;
+    const stepRun = 0.8;
+    const stepRise = PILOTIS_HEIGHT / stairCount;
+    const stairWidth = Math.min(12, frame.length * 0.55);
+
+    for (let i = 0; i < stairCount; i += 1) {
+      const localZ = frame.depth / 2 + (stairCount - i - 0.5) * stepRun;
+      const position = localToWorld(frame.cx, frame.cz, rotY, 0, localZ);
+      geometries.push(
+        makeBox(
+          stairWidth,
+          stepRise * (i + 1),
+          stepRun,
+          position.x,
+          (stepRise * (i + 1)) / 2,
+          position.z,
+          THEME.CONCRETE_TOP,
+          rotY
+        )
+      );
+    }
+  }
 }
 
-export function createPoliComplex(scene) {
+export function createPoliComplex(
+  scene,
+  buildingsGeojson,
+  bounds = POLI_BLOCK_BOUNDS
+) {
+  if (!buildingsGeojson || !Array.isArray(buildingsGeojson.features)) {
+    throw new TypeError('createPoliComplex requires the buildings GeoJSON');
+  }
+
   const geometries = [];
   const extraColliders = [];
 
-  for (const building of POLI_BUILDINGS) {
-    buildPoliBuilding(building, geometries);
-
+  for (const building of [...POLI_BUILDINGS, getBienioBuilding(buildingsGeojson)]) {
     const points = ringToXZ(building.ring);
+    const center = points.reduce(
+      (sum, point) => ({ x: sum.x + point.x, z: sum.z + point.z }),
+      { x: 0, z: 0 }
+    );
+    center.x /= points.length;
+    center.z /= points.length;
+    if (!isWithinBounds(center.x, center.z, bounds)) continue;
+
+    buildPoliBuilding(building, geometries);
     extraColliders.push(
       makeCollider(building.id, building.name, points, building.height)
     );
   }
 
-  const merged = mergeGeometries(geometries, false);
+  const merged = geometries.length
+    ? mergeGeometries(geometries, false)
+    : null;
   for (const geometry of geometries) {
     geometry.dispose();
   }

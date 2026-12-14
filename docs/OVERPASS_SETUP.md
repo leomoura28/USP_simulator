@@ -1,46 +1,33 @@
 # Overpass Turbo — Extração e Limpeza de Dados
 
-## 1. Query atual (Prédios e Vias)
+## 1. Query atual (Recorte Poli v2)
 
-A extração atual em `data/raw/export.geojson` foi gerada no [Overpass Turbo](https://overpass-turbo.eu) cobrindo a Cidade Universitária e arredores:
-
-```overpass
-[out:json][timeout:25];
-(
-  way["building"]({{bbox}});
-  way["highway"]({{bbox}});
-);
-out body;
->;
-out skel qt;
-```
-
----
-
-## 2. Query expandida recomendada (Fase futura: Água, Parques e Árvores)
-
-Quando quiser enriquecer o mapa com o contorno real da **Raia Olímpica**, **Rio Pinheiros**, **áreas verdes** (`landuse=grass`, `leisure=park`, `natural=wood`) e **árvores mapeadas** (`natural=tree`), rode a query abaixo e salve como `data/raw/export_full.geojson`:
+A extração em `data/raw/export.geojson` deve incluir os elementos usados pelo recorte Poli / FEA / ECA / Reitoria: prédios, vias, água, vegetação, áreas verdes, barreiras e mobiliário. No [Overpass Turbo](https://overpass-turbo.eu), configure o mapa para cobrir o recorte e uma margem que inclua o Rio Pinheiros e a Ciclovia (usada pelo filtro para localizar a margem leste), então execute:
 
 ```overpass
-[out:json][timeout:45];
+[out:json][timeout:60];
 (
-  way["building"]({{bbox}});
-  relation["building"]({{bbox}});
-  way["highway"]({{bbox}});
-  way["waterway"]({{bbox}});
-  way["natural"~"water|wood|tree_row"]({{bbox}});
+  nwr["building"]({{bbox}});
+  nwr["highway"]({{bbox}});
   node["natural"="tree"]({{bbox}});
-  way["landuse"~"grass|meadow|forest|recreation_ground"]({{bbox}});
-  way["leisure"~"park|pitch|garden|sports_centre"]({{bbox}});
+  way["natural"~"^(tree_row|water|wood)$"]({{bbox}});
+  relation["natural"="water"]({{bbox}});
+  nwr["waterway"]({{bbox}});
+  nwr["landuse"~"^(grass|meadow|forest|recreation_ground)$"]({{bbox}});
+  nwr["leisure"~"^(garden|park|pitch|sports_centre)$"]({{bbox}});
+  nwr["barrier"]({{bbox}});
+  nwr["amenity"]({{bbox}});
 );
 out body;
 >;
 out skel qt;
 ```
 
+Salve a resposta como GeoJSON em `data/raw/export.geojson`. A consulta inclui nós de cruzamento, paradas e postes por meio de `nwr["highway"]`, e os bancos/paraciclos pelos tags `amenity`. A etapa de limpeza remove categorias fora do escopo e relações/elementos regionais grandes.
+
 ---
 
-## 3. Como limpar o GeoJSON (Margem Oeste do Rio Pinheiros)
+## 2. Como limpar o GeoJSON (Margem Oeste do Rio Pinheiros)
 
 > **Atenção:** o Rio Pinheiros corta o mapa na diagonal (NO → SE). Um corte vertical simples por longitude (ex: `-46.712`) **não remove** Alto de Pinheiros.
 
@@ -51,5 +38,6 @@ python tools/filter_geojson.py
 ```
 
 ### Saídas geradas em `data/clean/`
-- `data/clean/usp_buildings_clean.geojson` — **324** polígonos de prédios da margem oeste, já enriquecidos com `estimated_height_m`, `height_source` e `footprint_area_m2` (artefatos `< 12 m²` descartados).
-- `data/clean/usp_west_bank_clean.geojson` — **1.367** features (**324** prédios + **1.043** vias) da margem oeste, sem nenhum prédio ou rua de Alto de Pinheiros.
+- `data/clean/usp_buildings_clean.geojson` — **135** polígonos de prédios do recorte **Poli / FEA / ECA / Reitoria**, já enriquecidos com `estimated_height_m`, `height_source` e `footprint_area_m2` (artefatos `< 12 m²` descartados; inclui prédios com pátios internos).
+- `data/clean/usp_west_bank_clean.geojson` — **954** features filtradas para o recorte local (descartando relações regionais gigantes como Dutra/São Bernardo): **135** prédios, **465** elementos viários (vias + faixas de pedestre + paradas de ônibus + postes), **84** árvores/fileiras, **29** gramados/jardins/quadras, **8** elementos de água (incluindo o polígono real da `Raia Olímpica`), **94** barreiras e **139** mobiliários (`bench`, `bicycle_parking`, `parking` etc.).
+- No dataset atual há **48** nós `highway=crossing`; **26** têm indicação de travessia marcada (`crossing:markings=yes|zebra` ou `crossing=zebra|marked`). Há **55** elementos `barrier=wall|fence` dentro das 94 barreiras filtradas.

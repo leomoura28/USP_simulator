@@ -5,6 +5,7 @@ import { createSky } from './render/sky.js';
 import { createLighting } from './render/lighting.js';
 import { createGround } from './world/ground.js';
 import { createRoads } from './world/roads.js';
+import { createParking } from './world/parking.js';
 import { createBuildings } from './world/buildings.js';
 import { createTrees } from './world/trees.js';
 import { createGreveLayer } from './world/greve.js';
@@ -12,6 +13,8 @@ import { createLandmarks, LANDMARK_EXCLUDED_IDS } from './landmarks/index.js';
 import { createPlayer } from './player/player.js';
 import { createThirdPersonCamera } from './player/camera.js';
 import { createSpectatorCamera } from './player/spectator.js';
+import { createRallyCar } from './vehicles/rally_car.js';
+import { POLI_BLOCK_BOUNDS, RAIA_PATH_ID } from './world/scope.js';
 
 const canvas = document.getElementById('app-canvas');
 
@@ -52,9 +55,6 @@ const sky = createSky(scene);
 const lighting = createLighting(scene, sky.sunDirection);
 lighting.update(controls.target);
 
-// Chão procedural + água e malha viária da margem oeste do campus.
-createGround(scene);
-
 const [worldResponse, buildingsResponse] = await Promise.all([
   fetch('./data/clean/usp_west_bank_clean.geojson'),
   fetch('./data/clean/usp_buildings_clean.geojson')
@@ -62,28 +62,44 @@ const [worldResponse, buildingsResponse] = await Promise.all([
 const worldGeojson = await worldResponse.json();
 const buildingsGeojson = await buildingsResponse.json();
 
-const roads = createRoads(scene, worldGeojson);
+// Mantém o quarteirão da Poli e preserva separadamente a Raia e sua pista.
+createGround(scene, worldGeojson, {
+  bounds: POLI_BLOCK_BOUNDS,
+  includeOtherWaterways: false
+});
+const roads = createRoads(scene, worldGeojson, {
+  bounds: POLI_BLOCK_BOUNDS,
+  keepFeatureIds: [RAIA_PATH_ID]
+});
+const parking = createParking(scene, worldGeojson, POLI_BLOCK_BOUNDS);
 
-// Marcos arquitetônicos detalhados (P1, Reitoria/Praça do Relógio e Poli)
+// Marcos arquitetônicos detalhados da Poli dentro do quarteirão mantido.
 // substituem as caixas genéricas dos @ids listados em LANDMARK_EXCLUDED_IDS.
-const landmarks = createLandmarks(scene);
+const landmarks = createLandmarks(scene, buildingsGeojson, POLI_BLOCK_BOUNDS);
 
-// Prédios restantes extrudados em chunks espaciais com shader único de fachada.
+// Prédios identificados como Poli extrudados em chunks espaciais.
 const buildings = createBuildings(
   scene,
   buildingsGeojson,
   lighting.sunDirection,
-  LANDMARK_EXCLUDED_IDS
+  LANDMARK_EXCLUDED_IDS,
+  POLI_BLOCK_BOUNDS
 );
 
 // Lista única de colliders para árvores, câmera e jogador.
 const allColliders = [...buildings.colliders, ...landmarks.extraColliders];
 
 // Árvores tropicais multi-copa via InstancedMesh (2 draw calls).
-const trees = createTrees(scene, allColliders, roads.roadSegments);
+const trees = createTrees(scene, allColliders, roads.roadSegments, worldGeojson);
 
 // Camada "Campus em Greve": faixas, piquetes de cadeiras e fita zebrada.
-const greve = createGreveLayer(scene, allColliders, roads.roadSegments);
+const campusRoadSegments = roads.roadSegments.filter(
+  (segment) => segment.id !== RAIA_PATH_ID
+);
+const greve = createGreveLayer(scene, allColliders, campusRoadSegments);
+
+// Primeiro carro do Rali, estacionado na via de serviço ao lado do spawn do Biênio.
+const rallyCar = createRallyCar(scene);
 
 // Jogador em 3ª pessoa + câmera suave com anti-clipping.
 const player = createPlayer(scene);
@@ -204,6 +220,8 @@ window.__SIM__ = {
   landmarks,
   trees,
   greve,
+  parking,
+  rallyCar,
   player,
   thirdPersonCamera,
   spectatorCamera,

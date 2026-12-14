@@ -18,18 +18,20 @@ const BANNER_WIDTH_MIN = 2.4;
 const BANNER_ASPECT = 512 / 160;
 
 const BANNER_TARGETS = [
-  { id: 'way/422952668', name: 'Portaria 1' },
   { id: 'way/152638233', name: 'Reitoria' },
+  { id: 'way/147219057', name: 'Biênio' },
+  { id: 'relation/2062858', name: 'Administração - Escola Politécnica' },
   { id: 'way/158960183', name: 'Engenharia Civil e Ambiental' },
   { id: 'way/158960184', name: 'Engenharia Elétrica' },
   { id: 'way/158960185', name: 'Engenharia Metalúrgica e de Materiais' },
-  { id: 'way/151653728', name: 'Restaurante Universitário Central' },
-  { id: 'way/158966879', name: 'Edifício Vilanova Artigas' },
-  { id: 'way/298015458', name: 'Biblioteca Brasiliana Guita e José Mindlin' },
-  { id: 'way/44972294', name: 'FFLCH - História e Geografia' },
-  { id: 'way/147377362', name: 'FFLCH - Letras' },
-  { id: 'way/153921989', name: 'FEA 2' },
-  { id: 'way/151660773', name: 'Centro Didático das Químicas' }
+  { id: 'relation/2062864', name: 'Engenharia Mecânica, Mecatrônica e Naval' },
+  { id: 'relation/2062859', name: 'Engenharia de Minas e Petróleo' },
+  { id: 'way/147219058', name: 'Engenharia de Produção' },
+  { id: 'relation/6289079', name: 'FEA 1' },
+  { id: 'way/153921990', name: 'FEA 5' },
+  { id: 'way/153921470', name: 'Restaurante da ECA' },
+  { id: 'way/424771598', name: 'Sindicato dos Trabalhadores da USP' },
+  { id: 'way/401810798', name: 'Portaria IPT' }
 ];
 
 const BANNER_LINES = [

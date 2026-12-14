@@ -1,9 +1,12 @@
-"""Filter and prepare Overpass Turbo GeoJSON for USP Cidade Universitária 3D rendering.
+"""Filter and prepare Overpass Turbo GeoJSON for Poli / USP 3D rendering.
 
-Separates features on the west/southwest bank of Rio Pinheiros (USP / Cidade
-Universitária and Instituto Butantan) from the east/northeast bank (Alto de
-Pinheiros / Pinheiros / Marginal Pinheiros east side) using the diagonal
-river polyline rather than a naive constant-longitude cutoff.
+Supports both the full-campus west-bank mode and the focused Poli / Reitoria /
+FEA / ECA high-detail slice:
+- Drops regional multi-city relations (e.g. Dutra, bus routes, administrative boundaries)
+- Keeps features inside the tight campus bbox (buildings, highways, crossings,
+  bus stops, street lamps, trees, tree_rows, grass/gardens, barriers, amenities,
+  and Raia Olímpica / Rio Pinheiros)
+- Enriches buildings with `estimated_height_m`, `height_source`, and `footprint_area_m2`
 """
 
 from __future__ import annotations
@@ -15,8 +18,13 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from shapely.geometry import shape
+from shapely.geometry import box, shape
 from shapely.validation import make_valid
+
+# Tight Poli / Reitoria / FEA / ECA campus bounding box (with small margin for
+# perimeter avenues and Raia Olímpica).
+DEFAULT_CAMPUS_BBOX = (-46.7365, -23.5608, -46.7225, -23.5500)
+MAX_FEATURE_SPAN_DEG = 0.035
 
 # Fallback east-bank polyline (lon, lat) traced along Ciclovia do Rio Pinheiros
 # (north -> south) in case the input dataset omits that feature.
@@ -52,8 +60,8 @@ DEFAULT_HEIGHT_BY_BUILDING_TYPE: dict[str, float] = {
     "yes": 8.0,
 }
 
-# Approximate metres per degree around USP latitude (-23.56 deg).
-REF_LAT_DEG = -23.56
+# Approximate metres per degree around Poli/USP latitude (-23.5554 deg).
+REF_LAT_DEG = -23.5554
 METERS_PER_DEG_LAT = 110_750.0
 METERS_PER_DEG_LON = 111_320.0 * math.cos(math.radians(REF_LAT_DEG))
 
@@ -136,12 +144,30 @@ def polygon_area_m2(geom: Any) -> float:
 
 
 def classify_feature(props: dict[str, Any]) -> str:
-    """Classify an OSM GeoJSON feature into building, highway, or other."""
+    """Classify an OSM GeoJSON feature into semantic rendering layers."""
     if "building" in props:
         return "building"
     if "highway" in props:
         return "highway"
+    if props.get("natural") in ("tree", "tree_row"):
+        return "vegetation"
+    if props.get("landuse") in ("grass", "meadow", "forest") or props.get("leisure") in ("garden", "park", "pitch"):
+        return "green_area"
+    if props.get("natural") == "water" or "waterway" in props:
+        return "water"
+    if "barrier" in props:
+        return "barrier"
+    if "amenity" in props:
+        return "amenity"
     return "other"
+
+
+def is_in_tight_bbox(geom: Any, bbox_geom: Any) -> bool:
+    """Keep local campus features intersecting the tight bbox and drop giant relations."""
+    minx, miny, maxx, maxy = geom.bounds
+    if (maxx - minx) > MAX_FEATURE_SPAN_DEG or (maxy - miny) > MAX_FEATURE_SPAN_DEG:
+        return False
+    return geom.intersects(bbox_geom)
 
 
 def validate_geometry(raw_geom: dict[str, Any]) -> Any | None:
@@ -201,6 +227,7 @@ def process_geojson(
 
     raw_features = raw_data.get("features", [])
     river_pts = extract_river_polyline(raw_features)
+    campus_box = box(*DEFAULT_CAMPUS_BBOX)
 
     kept_world: list[dict[str, Any]] = []
     kept_buildings: list[dict[str, Any]] = []
@@ -213,6 +240,9 @@ def process_geojson(
     for feat in raw_features:
         props = dict(feat.get("properties") or {})
         category = classify_feature(props)
+        if category == "other" or props.get("route") or props.get("boundary"):
+            removed_counts[category] += 1
+            continue
         geom = validate_geometry(feat.get("geometry"))
         if geom is None:
             removed_counts[category] += 1
@@ -220,7 +250,11 @@ def process_geojson(
         if not shape(feat.get("geometry")).is_valid:
             repaired_geoms += 1
 
-        if not is_west_bank(geom, river_pts, lon_offset):
+        if not is_in_tight_bbox(geom, campus_box):
+            removed_counts[category] += 1
+            continue
+
+        if category != "water" and not is_west_bank(geom, river_pts, lon_offset):
             removed_counts[category] += 1
             continue
 

@@ -1,13 +1,13 @@
-# Tarefas Fechadas e Verificáveis (`T01` → `T11`)
+# Tarefas Verificáveis — Baseline, Migração Poli v2 e MVP
 
-Este diretório foi desenhado para **delegar cada parte do 3D para IAs menores sem perda de qualidade**.
+Este diretório foi desenhado para delegar partes do simulador a IAs menores sem perder os contratos entre módulos. As tarefas concluídas `T01`–`T08` e seus prompts foram arquivados em [`done/`](done/). As tarefas restantes são T08B, T08C e T09–T11.
 
 ---
 
 ## 📜 Regras Gerais (Como mandar para uma IA)
 
-1. Execute **uma tarefa por vez**, na ordem (`T01` → `T11`).
-2. Copie o prompt pronto em inglês da pasta [`prompts/`](prompts/README.md) (`T01.md` → `T11.md`) ou o conteúdo do arquivo `Txx_*.md`.
+1. No estado atual do repositório, comece pela **T08B**: o código existente ainda usa a origem e os marcos do mapa anterior. Para chegar mais rápido a um loop jogável, faça depois `T09`, `T10` e `T11`. A `T08C` é refinamento visual independente: pode ser feita após T08B, antes ou depois do loop de gameplay.
+2. Use o prompt em inglês correspondente na pasta [`prompts/`](prompts/README.md). O arquivo `Txx_*.md` é a fonte de verdade para os detalhes, escopo e checklist da tarefa; prompts antigos não devem prevalecer sobre a especificação atual.
 3. **Nunca pule a verificação visual no navegador** antes de passar para a próxima tarefa:
    - Mantenha um servidor local rodando na raiz do repositório:
      ```powershell
@@ -24,14 +24,10 @@ Este diretório foi desenhado para **delegar cada parte do 3D para IAs menores s
 
 | Ordem | Arquivo | O que entrega | O que você vê na tela ao terminar |
 |---|---|---|---|
-| **T01** | [T01_fundacao_camera_debug.md](T01_fundacao_camera_debug.md) | `index.html`, `main.js`, `coords.js`, `theme.js` | Cena vazia com cubo de referência na Praça do Relógio, câmera orbital livre e painel `F3` (FPS + draw calls) |
-| **T02** | [T02_ceu_sol_sombra_fog.md](T02_ceu_sol_sombra_fog.md) | `sky.js`, `lighting.js` | Céu Golden Hour (`#1F3B73` → `#F4C9A8`), disco solar, sombra longa nítida e névoa casada com o horizonte |
-| **T03** | [T03_chao_vias_rio.md](T03_chao_vias_rio.md) | `ground.js`, `roads.js` | Gramado texturizado, faixa azul do Rio Pinheiros e todas as **1.043 vias** da USP desenhadas no chão |
-| **T04** | [T04_predios_shader_batch.md](T04_predios_shader_batch.md) | `buildings.js` | Todos os **324 prédios** da USP extrudados em chunks, com gradiente vertical e janelas procedurais (`< 30` draw calls) |
-| **T05** | [T05_arvores_instanciadas.md](T05_arvores_instanciadas.md) | `trees.js` | Centenas de árvores tropicais multi-copa ao longo das avenidas e áreas verdes (zero sobreposição com prédios/ruas) |
-| **T06** | [T06_player_camera_colisao.md](T06_player_camera_colisao.md) | `player.js`, `camera.js`, `collision.js` | Boneco com mochila andando em 3ª pessoa (`WASD`/`Shift`/`Espaço`) do P1 até a Praça do Relógio sem atravessar paredes |
-| **T07** | [T07_marcos_usp.md](T07_marcos_usp.md) | `landmarks/*.js` | Portão 1, Reitoria em pilotis + Torre do Relógio e prédios da Poli modelados com detalhe substituindo as caixas OSM |
-| **T08** | [T08_greve_piquetes_faixas.md](T08_greve_piquetes_faixas.md) | `greve.js` | Cadeiras empilhadas, fitas zebradas e faixas *"GREVE / PARALISAÇÃO"* bloqueando entradas dos prédios |
-| **T09** | [T09_onibus_circular.md](T09_onibus_circular.md) | `circular.js` | Ônibus Circular 8012/8022 estilo *Cozy Boxy* rodando em rota fechada pela USP; tecla `E` embarca e dá carona |
-| **T10** | [T10_rali_p1.md](T10_rali_p1.md) | `rally_car.js`, `speedbumps.js` | Carro *Cozy Boxy* com escada no teto no P1, lombadas físicas na Luciano Gualberto, dano `>30 km/h`, faíscas e cronômetro |
-| **T11** | [T11_tela_titulo_hud_clima.md](T11_tela_titulo_hud_clima.md) | `title.js`, `hud.js`, `minimap.js`, `weather.js` | Tela inicial com *flyover* ao pôr do sol, HUD limpo, minimapa 2D, chuva leve opcional e modal `Sobre` |
+| **T08B** | [T08B_migrar_mapa_poli.md](T08B_migrar_mapa_poli.md) | `coords.js`, mundo, marcos, player e `main.js` | Migra o código existente para o recorte Poli v2; primeira tarefa pendente neste checkout |
+| **T09** | [T09_onibus_circular.md](T09_onibus_circular.md) | `circular.js`, `main.js` | Circular 8012/8022 na rota Poli v2, com embarque pela tecla `E` |
+| **T10** | [T10_rali_p1.md](T10_rali_p1.md) | `rally_car.js`, `speedbumps.js`, `main.js` | Rali no eixo Reitoria/FEA → Metalúrgica/Terminal |
+| **T11** | [T11_tela_titulo_hud_clima.md](T11_tela_titulo_hud_clima.md) | `title.js`, `hud.js`, `minimap.js`, `weather.js`, `main.js` | Tela de título, HUD, minimapa e chuva no recorte Poli v2 |
+| **T08C** *(opcional/refinamento)* | [T08C_props_osm_detalhe.md](T08C_props_osm_detalhe.md) | `ground.js`, `roads.js`, `osm_props.js`, `main.js` | Jardins, faixas marcadas, mobiliário e barreiras reais do OSM |
+
+As specs e prompts concluídos do baseline estão disponíveis em [`done/README.md`](done/README.md) para consulta, mas não fazem parte da fila pendente.

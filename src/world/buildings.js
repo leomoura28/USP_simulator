@@ -2,13 +2,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THEME } from '../render/theme.js';
 import { ringToPoints } from './coords.js';
+import { isWithinBounds, POLI_BLOCK_BOUNDS } from './scope.js';
 
 const CHUNK_SIZE = 250;
-const MAX_CHUNK_MESHES = 30;
+const MAX_CHUNK_MESHES = 19;
 const FLOOR_SPACING = 3.4;
 const WINDOW_SPACING = 2.6;
 
-const POLI_PATTERN = /(civil|el[eé]trica|metal[uú]rgica|poli|\bcee\b)/i;
+const POLI_PATTERN =
+  /(administra|civil|el[eé]trica|metal[uú]rgica|mec[aâ]nica|minas|produ[çc][aã]o|bi[eê]nio|hidr[aá]ulica|marchini|alta tens[aã]o|poli|\bcee\b)/i;
+const POLI_EXTRA_PATTERN = /(cirquinho|tanque\s+de\s+provas)/i;
 const BUTANTAN_PATTERN = /(butantan|vital\s+brazil|hospital)/i;
 
 const CONCRETE_BASE = new THREE.Color(THEME.CONCRETE_BASE);
@@ -72,9 +75,7 @@ function chunkKeyFor(x, z, size) {
 }
 
 function chooseChunkSize(entries) {
-  // As células de 250 m geram ~44 lotes com os 324 prédios atuais. Para
-  // respeitar o orçamento de < 45 draw calls, engrossamos a malha de chunks
-  // em passos de 50 m até caber em no máximo 30 meshes.
+  // Increase the chunk size until the map fits the draw-call budget.
   let size = CHUNK_SIZE;
   while (size < 1000) {
     const keys = new Set(
@@ -101,11 +102,16 @@ function buildingText(props) {
     .join(' ');
 }
 
+function isPoliBuilding(props) {
+  const text = buildingText(props);
+  return POLI_PATTERN.test(text) || POLI_EXTRA_PATTERN.test(text);
+}
+
 function pickPalette(props) {
   const id = String(props['@id'] || '');
   const text = buildingText(props);
   const isRetail = props.building === 'retail';
-  const isPoli = POLI_PATTERN.test(text);
+  const isPoli = isPoliBuilding(props);
   const isButantan = BUTANTAN_PATTERN.test(text);
 
   // A Poli ganha tijolinho em ~40% dos volumes; o restante fica em concreto.
@@ -216,7 +222,13 @@ if (vWorldNormal.y > 0.7) {
   return material;
 }
 
-export function createBuildings(scene, geojson, sunDirection, excludedIds = new Set()) {
+export function createBuildings(
+  scene,
+  geojson,
+  sunDirection,
+  excludedIds = new Set(),
+  bounds = POLI_BLOCK_BOUNDS
+) {
   // sunDirection fica reservado para o contrato da T04/T07 (iluminação já
   // vem do DirectionalLight compartilhado; o shader herda sombra e fog).
   void sunDirection;
@@ -235,6 +247,7 @@ export function createBuildings(scene, geojson, sunDirection, excludedIds = new 
     const geometryData = feature && feature.geometry;
     if (!props || !geometryData) continue;
     if (props.building === undefined && props.highway) continue;
+    if (!isPoliBuilding(props)) continue;
 
     const id = props['@id'];
     if (excludedIds.has(id)) continue;
@@ -249,6 +262,15 @@ export function createBuildings(scene, geojson, sunDirection, excludedIds = new 
     if (!shapeData) continue;
 
     const { shape, outerXZ } = shapeData;
+    let sumX = 0;
+    let sumZ = 0;
+    for (const point of outerXZ) {
+      sumX += point.x;
+      sumZ += point.z;
+    }
+    const centerX = sumX / outerXZ.length;
+    const centerZ = sumZ / outerXZ.length;
+    if (!isWithinBounds(centerX, centerZ, bounds)) continue;
 
     let geometry = new THREE.ExtrudeGeometry(shape, {
       depth: height,
@@ -273,20 +295,14 @@ export function createBuildings(scene, geojson, sunDirection, excludedIds = new 
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    let sumX = 0;
-    let sumZ = 0;
     const polygonXZ = outerXZ.map(({ x, z }) => {
       minX = Math.min(minX, x);
       maxX = Math.max(maxX, x);
       minZ = Math.min(minZ, z);
       maxZ = Math.max(maxZ, z);
-      sumX += x;
-      sumZ += z;
       return { x, z };
     });
 
-    const centerX = sumX / polygonXZ.length;
-    const centerZ = sumZ / polygonXZ.length;
     entries.push({ geometry, centerX, centerZ });
 
     colliders.push({

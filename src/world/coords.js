@@ -1,4 +1,4 @@
-export const ORIGIN = { lon: -46.7235, lat: -23.5597 };
+export const ORIGIN = { lon: -46.7300, lat: -23.5554 };
 
 export function latLonToXZ(lon, lat) {
   const x = (lon - ORIGIN.lon) * 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);

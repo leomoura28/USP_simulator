@@ -6,6 +6,7 @@ import { latLonToXZ } from '../world/coords.js';
 const REITORIA_ID = 'way/152638233';
 const REITORIA_NAME = 'Reitoria';
 const REITORIA_HEIGHT = 38.25;
+const REITORIA_TOP_HEIGHT = 42.25;
 
 // Footprint original do OSM (way/152638233).
 const REITORIA_RING = [
@@ -39,10 +40,6 @@ const REITORIA_ROOF_RING = [
   [-46.725617, -23.558564],
   [-46.7257043, -23.5585233]
 ];
-
-const TOWER_ID = 'landmark/torre-relogio';
-const TOWER_NAME = 'Torre do Relógio';
-const TOWER_HEIGHT = 46;
 
 function ringToXZ(ring) {
   const points = ring.map(([lon, lat]) => latLonToXZ(lon, lat));
@@ -206,76 +203,12 @@ function makeCollider(id, name, points, height) {
   return { id, name, minX, maxX, minZ, maxZ, polygonXZ, height };
 }
 
-function createClockTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#E8E3D7';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-  ctx.fillStyle = '#3E555C';
-  ctx.beginPath();
-  ctx.arc(128, 128, 112, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = '#F6F1E7';
-  ctx.beginPath();
-  ctx.arc(128, 128, 98, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = '#1B4D89';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(128, 128, 108, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.save();
-  ctx.translate(128, 128);
-  for (let i = 0; i < 12; i += 1) {
-    const angle = (i / 12) * Math.PI * 2;
-    const inner = i % 3 === 0 ? 74 : 84;
-    ctx.strokeStyle = '#3E555C';
-    ctx.lineWidth = i % 3 === 0 ? 6 : 3;
-    ctx.beginPath();
-    ctx.moveTo(Math.sin(angle) * inner, -Math.cos(angle) * inner);
-    ctx.lineTo(Math.sin(angle) * 94, -Math.cos(angle) * 94);
-    ctx.stroke();
-  }
-
-  // Ponteiros fixos em 10:10, como nos relógios de campanário.
-  ctx.strokeStyle = '#1B4D89';
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 7;
-  ctx.beginPath();
-  ctx.moveTo(0, 6);
-  ctx.lineTo(-34, -28);
-  ctx.stroke();
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(0, 6);
-  ctx.lineTo(42, -22);
-  ctx.stroke();
-  ctx.fillStyle = '#1B4D89';
-  ctx.beginPath();
-  ctx.arc(0, 0, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
-}
-
-export function createReitoriaPraca(scene) {
+export function createReitoria(scene) {
   const reitoriaPoints = ringToXZ(REITORIA_RING);
   const roofPoints = ringToXZ(REITORIA_ROOF_RING);
 
   const group = new THREE.Group();
-  group.name = 'landmark-reitoria-praca';
+  group.name = 'landmark-reitoria';
 
   const geometries = [];
   const pilotisH = 4.6;
@@ -284,7 +217,7 @@ export function createReitoriaPraca(scene) {
   const floors = 10;
   const floorH = towerH / floors;
 
-  // Laje térrea e núcleo recuado de vidro, deixando a torre sobre pilotis.
+  // Laje térrea e núcleo recuado de vidro, deixando o edifício sobre pilotis.
   geometries.push(
     extrudeFootprint(reitoriaPoints, 0.35, 0, {
       scale: 0.99,
@@ -334,7 +267,7 @@ export function createReitoriaPraca(scene) {
     })
   );
   geometries.push(
-    extrudeFootprint(roofPoints, 4.2, REITORIA_HEIGHT, {
+    extrudeFootprint(roofPoints, REITORIA_TOP_HEIGHT - REITORIA_HEIGHT, REITORIA_HEIGHT, {
       scale: 1.03,
       color: THEME.CONCRETE_TOP,
       topColor: THEME.CONCRETE_TOP,
@@ -363,45 +296,6 @@ export function createReitoriaPraca(scene) {
     );
   }
 
-  // Espelho d'água raso à frente da torre, com borda de concreto.
-  const poolZ = 19;
-  const poolW = 20;
-  const poolD = 9;
-  geometries.push(
-    makeBox(poolW + 0.8, 0.3, 0.5, 0, 0.15, poolZ - poolD / 2 - 0.15, THEME.CONCRETE_TOP)
-  );
-  geometries.push(
-    makeBox(poolW + 0.8, 0.3, 0.5, 0, 0.15, poolZ + poolD / 2 + 0.15, THEME.CONCRETE_TOP)
-  );
-  geometries.push(
-    makeBox(0.5, 0.3, poolD, -poolW / 2 - 0.15, 0.15, poolZ, THEME.CONCRETE_TOP)
-  );
-  geometries.push(
-    makeBox(0.5, 0.3, poolD, poolW / 2 + 0.15, 0.15, poolZ, THEME.CONCRETE_TOP)
-  );
-
-  // Torre do Relógio: pilar monumental em V + lâmina de concreto.
-  const baseY = 0.8;
-  const legTopY = 18.0;
-  const legHeight = legTopY - baseY;
-  const legTilt = 0.16;
-
-  geometries.push(makeBox(9, 0.8, 9, 0, 0.4, 0, THEME.CONCRETE_BASE));
-
-  for (const side of [-1, 1]) {
-    const leg = new THREE.BoxGeometry(1.8, legHeight, 2.6);
-    leg.rotateZ(side * legTilt);
-    leg.translate(side * 2.0, baseY + legHeight / 2, 0);
-    geometries.push(paintGeometry(leg, { color: THEME.CONCRETE_BASE }));
-  }
-
-  geometries.push(makeBox(5.6, 1.0, 3.0, 0, legTopY + 0.2, 0, THEME.CONCRETE_TOP));
-  geometries.push(makeBox(3.4, 22.3, 3.4, 0, 29.85, 0, THEME.CONCRETE_BASE));
-  geometries.push(makeBox(4.6, 4.4, 4.6, 0, 43.2, 0, THEME.CONCRETE_TOP));
-  geometries.push(makeBox(5.2, 0.8, 5.2, 0, 45.8, 0, THEME.CONCRETE_TOP));
-  geometries.push(makeBox(0.8, 20.5, 0.08, 0, 29.8, 1.72, THEME.GLASS));
-  geometries.push(makeBox(0.8, 20.5, 0.08, 0, 29.8, -1.72, THEME.GLASS));
-
   const opaqueMerged = mergeGeometries(geometries, false);
   for (const geometry of geometries) {
     geometry.dispose();
@@ -411,75 +305,10 @@ export function createReitoriaPraca(scene) {
     opaqueMerged.computeBoundingSphere();
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     const mesh = new THREE.Mesh(opaqueMerged, material);
-    mesh.name = 'reitoria-praca-structure';
+    mesh.name = 'reitoria-structure';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
-  }
-
-  // Praça do Relógio: calçamento claro circular em torno da torre.
-  // Fica em mesh próprio (sem castShadow) para não gerar sombra de plano raso.
-  const plazaGeometry = new THREE.CircleGeometry(34, 64);
-  plazaGeometry.rotateX(-Math.PI / 2);
-  plazaGeometry.translate(0, 0.02, 0);
-  const plazaMaterial = new THREE.MeshLambertMaterial({
-    color: THEME.PAVING,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2
-  });
-  const plazaMesh = new THREE.Mesh(plazaGeometry, plazaMaterial);
-  plazaMesh.name = 'praca-relogio-paving';
-  plazaMesh.castShadow = false;
-  plazaMesh.receiveShadow = true;
-  group.add(plazaMesh);
-
-  // Água separada para manter o aspecto levemente reflexivo do restante do mapa.
-  const waterGeometry = new THREE.PlaneGeometry(poolW, poolD);
-  waterGeometry.rotateX(-Math.PI / 2);
-  waterGeometry.translate(0, 0.08, poolZ);
-  const waterMaterial = new THREE.MeshStandardMaterial({
-    color: THEME.WATER,
-    roughness: 0.25,
-    metalness: 0.1,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2
-  });
-  const waterMesh = new THREE.Mesh(waterGeometry, waterMaterial);
-  waterMesh.name = 'praca-relogio-pool';
-  waterMesh.receiveShadow = true;
-  group.add(waterMesh);
-
-  // Dois mostradores de relógio via CanvasTexture, um em cada face da torre.
-  const clockTexture = createClockTexture();
-  const clockMaterial = new THREE.MeshLambertMaterial({
-    map: clockTexture,
-    toneMapped: false
-  });
-  const clockGeometries = [];
-
-  const frontClock = new THREE.PlaneGeometry(3.4, 3.4);
-  frontClock.translate(0, 43.2, 2.31);
-  clockGeometries.push(frontClock);
-
-  const backClock = new THREE.PlaneGeometry(3.4, 3.4);
-  backClock.rotateY(Math.PI);
-  backClock.translate(0, 43.2, -2.31);
-  clockGeometries.push(backClock);
-
-  const clockMerged = mergeGeometries(clockGeometries, false);
-  for (const geometry of clockGeometries) {
-    geometry.dispose();
-  }
-
-  if (clockMerged) {
-    clockMerged.computeBoundingSphere();
-    const clockMesh = new THREE.Mesh(clockMerged, clockMaterial);
-    clockMesh.name = 'torre-relogio-faces';
-    clockMesh.castShadow = false;
-    clockMesh.receiveShadow = false;
-    group.add(clockMesh);
   }
 
   scene.add(group);
@@ -488,20 +317,8 @@ export function createReitoriaPraca(scene) {
     REITORIA_ID,
     REITORIA_NAME,
     reitoriaPoints,
-    REITORIA_HEIGHT
+    REITORIA_TOP_HEIGHT
   );
 
-  const towerCollider = makeCollider(
-    TOWER_ID,
-    TOWER_NAME,
-    [
-      { x: -4.5, z: -4.5 },
-      { x: 4.5, z: -4.5 },
-      { x: 4.5, z: 4.5 },
-      { x: -4.5, z: 4.5 }
-    ],
-    TOWER_HEIGHT
-  );
-
-  return { group, extraColliders: [reitoriaCollider, towerCollider] };
+  return { group, extraColliders: [reitoriaCollider] };
 }

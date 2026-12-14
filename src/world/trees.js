@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { THEME } from '../render/theme.js';
-import { isInWaterOrEastBank, WATER_FEATURES } from './ground.js';
+import { isInWaterOrEastBank } from './ground.js';
+import { latLonToXZ } from './coords.js';
+import { POLI_BLOCK_BOUNDS } from './scope.js';
 
 const TREE_CAPACITY = 1200;
-const TARGET_TREES = 1100;
+const TARGET_TREES = 700;
 const ROADSIDE_SHARE = 0.58;
 const MIN_BUILDING_CLEARANCE = 3.0;
 const ROAD_CLEARANCE = 1.4;
 const MIN_TREE_SPACING = 2.6;
+const TREE_ROW_SPACING = 9;
+const TREE_BOUNDS = POLI_BLOCK_BOUNDS;
 
 const ROAD_GRID_SIZE = 32;
 const TREE_GRID_SIZE = 4;
@@ -20,10 +24,6 @@ const FOLIAGE_COLORS = [
 ];
 
 const TRUNK_COLOR = 0x6B5344;
-
-const POLI_PATTERN = /(poli|civil|el[eé]trica|metal[uú]rgica|\bcee\b)/i;
-const FFLCH_PATTERN = /(fflch|filosofia|letras|hist[oó]ria|geografia)/i;
-const BUTANTAN_ID_PATTERN = /^way\/(?:245697|73947597|715582154)/;
 
 function mulberry32(seed) {
   let value = seed >>> 0;
@@ -226,115 +226,72 @@ function makeRoadsideCandidates(roadSegments, random) {
   return candidates;
 }
 
-function colliderCenter(collider) {
-  return {
-    x: (collider.minX + collider.maxX) / 2,
-    z: (collider.minZ + collider.maxZ) / 2
-  };
+function isWithinTreeBounds(x, z) {
+  return (
+    x >= TREE_BOUNDS.minX &&
+    x <= TREE_BOUNDS.maxX &&
+    z >= TREE_BOUNDS.minZ &&
+    z <= TREE_BOUNDS.maxZ
+  );
 }
 
-function makeGroveAnchor(colliders, predicate, count, innerRadius = 0) {
-  const matched = colliders.filter(predicate);
-  if (matched.length === 0) return null;
-
-  let sumX = 0;
-  let sumZ = 0;
-  for (const collider of matched) {
-    const center = colliderCenter(collider);
-    sumX += center.x;
-    sumZ += center.z;
-  }
-
-  const x = sumX / matched.length;
-  const z = sumZ / matched.length;
-  let radius = 120;
-
-  for (const collider of matched) {
-    const center = colliderCenter(collider);
-    const distance = Math.hypot(center.x - x, center.z - z);
-    const halfSpan = Math.hypot(
-      (collider.maxX - collider.minX) / 2,
-      (collider.maxZ - collider.minZ) / 2
-    );
-    radius = Math.max(radius, distance + halfSpan + 35);
-  }
-
-  return {
-    x,
-    z,
-    radius: Math.min(340, radius),
-    innerRadius,
-    count
-  };
-}
-
-function makeGroveCandidates(colliders, random) {
-  const anchors = [
-    { x: 0, z: 0, radius: 165, innerRadius: 42, count: 190 }
-  ];
-
-  const poli = makeGroveAnchor(
-    colliders,
-    (collider) => POLI_PATTERN.test(collider.name || ''),
-    240
-  );
-  if (poli) anchors.push(poli);
-
-  const fflch = makeGroveAnchor(
-    colliders,
-    (collider) => FFLCH_PATTERN.test(collider.name || ''),
-    220
-  );
-  if (fflch) anchors.push(fflch);
-
-  const butantan = makeGroveAnchor(
-    colliders,
-    (collider) => BUTANTAN_ID_PATTERN.test(collider.id || ''),
-    230
-  );
-  if (butantan) anchors.push(butantan);
-
+function makeOsmTreeCandidates(geojson) {
+  const features = geojson && Array.isArray(geojson.features) ? geojson.features : [];
   const candidates = [];
 
-  // Bosques em mancha nas áreas verdes em volta dos blocos.
-  for (const anchor of anchors) {
-    for (let i = 0; i < anchor.count; i += 1) {
-      const angle = random() * Math.PI * 2;
-      const minRadius = anchor.innerRadius || 0;
-      const radius = minRadius + Math.sqrt(random()) * (anchor.radius - minRadius);
-      candidates.push({
-        x: anchor.x + Math.cos(angle) * radius,
-        z: anchor.z + Math.sin(angle) * radius
-      });
+  for (const feature of features) {
+    const properties = feature && feature.properties;
+    const geometry = feature && feature.geometry;
+    if (!properties || !geometry) continue;
+
+    if (properties.natural === 'tree' && geometry.type === 'Point') {
+      const [lon, lat] = geometry.coordinates;
+      const point = latLonToXZ(lon, lat);
+      candidates.push({ ...point, exact: true });
+      continue;
     }
-  }
 
-  // Fileiras irregulares nas duas margens da Raia Olímpica.
-  const raia = WATER_FEATURES[1];
-  if (raia) {
-    const dx = raia.x2 - raia.x1;
-    const dz = raia.z2 - raia.z1;
-    const length = Math.hypot(dx, dz);
-    const normalX = -dz / length;
-    const normalZ = dx / length;
-    const tangentX = dx / length;
-    const tangentZ = dz / length;
-    const rows = Math.max(1, Math.round(length / 16));
+    if (properties.natural !== 'tree_row') continue;
+    const lines =
+      geometry.type === 'LineString'
+        ? [geometry.coordinates]
+        : geometry.type === 'MultiLineString'
+          ? geometry.coordinates
+          : [];
 
-    for (const side of [-1, 1]) {
-      for (let i = 0; i < rows; i += 1) {
-        const along = (i + 0.5) / rows + (random() - 0.5) * (0.6 / rows);
-        const offset = raia.halfWidth + 7 + random() * 22;
-        const jitter = (random() * 2 - 1) * 2.4;
-        candidates.push({
-          x: raia.x1 + tangentX * length * along + normalX * offset * side + tangentX * jitter,
-          z: raia.z1 + tangentZ * length * along + normalZ * offset * side + tangentZ * jitter
-        });
+    for (const line of lines) {
+      let distanceToNextTree = TREE_ROW_SPACING / 2;
+      for (let i = 0; i < line.length - 1; i += 1) {
+        const start = latLonToXZ(line[i][0], line[i][1]);
+        const end = latLonToXZ(line[i + 1][0], line[i + 1][1]);
+        const dx = end.x - start.x;
+        const dz = end.z - start.z;
+        const length = Math.hypot(dx, dz);
+        if (length === 0) continue;
+
+        while (distanceToNextTree < length) {
+          const t = distanceToNextTree / length;
+          candidates.push({
+            x: start.x + dx * t,
+            z: start.z + dz * t
+          });
+          distanceToNextTree += TREE_ROW_SPACING;
+        }
+        distanceToNextTree -= length;
       }
     }
   }
 
-  return candidates;
+  return candidates
+    .filter(({ x, z }) => isWithinTreeBounds(x, z))
+    .sort((a, b) => Number(b.exact) - Number(a.exact));
+}
+
+function makeFillCandidates(random, count) {
+  return Array.from({ length: count }, () => ({
+    x: TREE_BOUNDS.minX + random() * (TREE_BOUNDS.maxX - TREE_BOUNDS.minX),
+    z: TREE_BOUNDS.minZ + random() * (TREE_BOUNDS.maxZ - TREE_BOUNDS.minZ)
+  }));
 }
 
 function acceptCandidates(candidates, maxCount, colliders, roadGrid, treeGrid) {
@@ -344,10 +301,28 @@ function acceptCandidates(candidates, maxCount, colliders, roadGrid, treeGrid) {
     if (accepted.length >= maxCount) break;
 
     const { x, z } = candidate;
+    if (!isWithinTreeBounds(x, z)) continue;
     if (isInWaterOrEastBank(x, z)) continue;
     if (isNearBuilding(x, z, colliders)) continue;
     if (isNearRoad(x, z, roadGrid)) continue;
     if (isTooCloseToTree(x, z, treeGrid)) continue;
+
+    accepted.push(candidate);
+    addTreeToGrid(x, z, treeGrid);
+  }
+
+  return accepted;
+}
+
+function acceptOsmCandidates(candidates, colliders, treeGrid) {
+  const accepted = [];
+
+  for (const candidate of candidates) {
+    const { x, z } = candidate;
+    if (!isWithinTreeBounds(x, z)) continue;
+    if (isInWaterOrEastBank(x, z)) continue;
+    if (isNearBuilding(x, z, colliders)) continue;
+    if (!candidate.exact && isTooCloseToTree(x, z, treeGrid)) continue;
 
     accepted.push(candidate);
     addTreeToGrid(x, z, treeGrid);
@@ -397,10 +372,13 @@ function pickCanopyColor(random, target) {
   return target;
 }
 
-export function createTrees(scene, buildingColliders, roadSegments) {
+export function createTrees(scene, buildingColliders, roadSegments, worldGeojson) {
   const random = mulberry32(42);
   const colliders = Array.isArray(buildingColliders) ? buildingColliders : [];
   const segments = Array.isArray(roadSegments) ? roadSegments : [];
+  if (!worldGeojson || !Array.isArray(worldGeojson.features)) {
+    throw new TypeError('createTrees requires a GeoJSON FeatureCollection');
+  }
 
   const trunkGeometry = new THREE.CylinderGeometry(0.18, 0.30, 3.2, 6);
   trunkGeometry.translate(0, 1.6, 0);
@@ -435,26 +413,36 @@ export function createTrees(scene, buildingColliders, roadSegments) {
   const roadGrid = buildRoadGrid(segments);
   const treeGrid = new Map();
 
-  const roadsideCandidates = shuffle(makeRoadsideCandidates(segments, random), random);
-  const groveCandidates = shuffle(makeGroveCandidates(colliders, random), random);
-
-  const roadsideTarget = Math.round(TARGET_TREES * ROADSIDE_SHARE);
+  const osmTrees = acceptOsmCandidates(
+    makeOsmTreeCandidates(worldGeojson),
+    colliders,
+    treeGrid
+  );
+  const remainingCount = Math.max(0, TARGET_TREES - osmTrees.length);
+  const roadsideTarget = Math.round(remainingCount * ROADSIDE_SHARE);
+  const roadsideCandidates =
+    roadsideTarget > 0
+      ? shuffle(makeRoadsideCandidates(segments, random), random)
+      : [];
   const roadside = acceptCandidates(
     roadsideCandidates,
-    roadsideTarget,
+    Math.min(roadsideTarget, remainingCount),
     colliders,
     roadGrid,
     treeGrid
   );
-  const grove = acceptCandidates(
-    groveCandidates,
-    TARGET_TREES - roadside.length,
+  const fillTarget = Math.max(0, remainingCount - roadside.length);
+  const fillCandidates =
+    fillTarget > 0 ? shuffle(makeFillCandidates(random, 30000), random) : [];
+  const fill = acceptCandidates(
+    fillCandidates,
+    fillTarget,
     colliders,
     roadGrid,
     treeGrid
   );
 
-  const trees = roadside.concat(grove).slice(0, TREE_CAPACITY);
+  const trees = osmTrees.concat(roadside, fill).slice(0, TREE_CAPACITY);
   const placed = trees.length;
   const dummy = new THREE.Object3D();
   const canopyColor = new THREE.Color();

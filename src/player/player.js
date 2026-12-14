@@ -16,8 +16,9 @@ const BODY_CENTER_Y = BODY_RADIUS + BODY_LENGTH / 2;
 const HEAD_RADIUS = 0.24;
 const HEAD_CENTER_Y = 1.49;
 
-const DEFAULT_SPAWN_LON = -46.71745;
-const DEFAULT_SPAWN_LAT = -23.56165;
+// Deslocado do eixo asfaltado da Av. Luciano Gualberto para a calçada adjacente.
+const DEFAULT_SPAWN_LON = -46.7317738;
+const DEFAULT_SPAWN_LAT = -23.5581030;
 
 function isDown(keys, code) {
   if (!keys) return false;
@@ -86,7 +87,7 @@ export function createPlayer(scene, startPos) {
     visual.add(mesh);
   }
 
-  // Nasce olhando para o centro do campus (oeste-noroeste a partir do P1).
+  // Nasce olhando para o centro do campus a partir do Biênio.
   let facingYaw = Math.atan2(spawnX, spawnZ);
   group.rotation.y = facingYaw;
   group.position.set(spawnX, spawnY, spawnZ);

@@ -20,30 +20,30 @@ Finalizar a apresentação de produto: tela de título ao vivo com câmera *flyo
 ## 🔧 Especificação Obrigatória
 
 ### 1. `src/ui/title.js`
-- Ao abrir o jogo, o estado inicial em `main.js` é `mode = 'TITLE'`: controles do jogador/carro ficam desativados (mas os ônibus do Circular podem continuar rodando ao fundo!), e a câmera faz um **flyover suave e cinematográfico** ligando 4 pontos do campus ao pôr do sol (usando `latLonToXZ`):
-  1. Portão 1 `(-46.7174, -23.5614)` → Av. Prof. Luciano Gualberto
-  2. Praça do Relógio `(0, 0)` & Reitoria `(-46.7258, -23.5587)`
-  3. Complexo da Poli `(-46.7305, -23.5565)`
-  4. Raia Olímpica & Rio Pinheiros `(-46.7220, -23.5545)`
+- Ao abrir o jogo, o estado inicial em `main.js` é `mode = 'TITLE'`: controles do jogador/carro ficam desativados (mas os ônibus do Circular podem continuar rodando ao fundo!), e a câmera faz um **flyover suave e cinematográfico** ligando 4 pontos do recorte Poli v2 ao pôr do sol (usando `latLonToXZ`):
+  1. Reitoria & FEA `(-46.7258, -23.5588)` → Av. Prof. Luciano Gualberto
+  2. Elétrica & Administração Poli `(-46.7298, -23.5562)`
+  3. Biênio & Praça Ramos de Azevedo `(-46.7330, -23.5570)`
+  4. Civil / Metalúrgica & Raia Olímpica `(-46.7305, -23.5528)`
 - Overlay HTML **no canto inferior esquerdo** (não centralizado!), fonte `Archivo`, texto `#F6F1E7`:
-  - Título: **Poli Simulator** + subtítulo discreto *"Cidade Universitária em Greve"*
+  - Título: **Poli Simulator** + subtítulo discreto *"Escola Politécnica em Greve"*
   - Botões empilhados com estilo vidro escuro (`rgba(14,18,24,0.58)` + borda `rgba(246,241,231,0.22)`):
-    - `Explorar a Pé (Portão 1)` -> esconde menu, coloca `mode = 'FOOT'` e ativa `thirdPersonCamera.setEnabled(true)`.
-    - `Iniciar Rali do P1` -> esconde menu, chama `rallyCar.reset()`, `rallyCar.enter(player)` e muda para `mode = 'CAR'`.
+    - `Explorar a Pé (Poli / Biênio)` -> esconde menu, coloca `mode = 'FOOT'` e ativa `thirdPersonCamera.setEnabled(true)`.
+    - `Iniciar Rali da Poli` -> esconde menu, chama `rallyCar.reset()`, `rallyCar.enter(player)` e muda para `mode = 'CAR'`.
     - `Sobre` -> abre o modal de créditos.
-- Apertar `ESC` durante o gameplay sai de PointerLock (se ativo), pausa controles e reabre a tela título (`mode = 'TITLE'`).
+- Apertar `ESC` durante o gameplay sai de PointerLock (se ativo), pausa controles e reabre a tela título (`mode = 'TITLE'`). Manter `F3` (debug), `F4` (`FREE_CAM`) e `F5/V` (`SPECTATOR`) funcionando durante o gameplay!
 
 ### 2. `src/ui/hud.js`
 - Integrar/substituir o mini-HUD temporário da `T10` para um painel unificado e limpo no canto superior esquerdo:
-  - Modo atual (`A Pé` / `Rali do P1` / `Circular 8012` / `Câmera Livre`).
-  - Quando em `Rali do P1`: barra de integridade (`100%` em verde/amarelo/`#C23B2A`), velocidade (`km/h`) e cronômetro (`00:00.0`).
-- **Banner de proximidade:** banner discreto no topo central com o nome do prédio/área mais próximo (`Reitoria`, `Engenharia Elétrica`, `Portaria 1` etc.) quando a distância até a **AABB** do collider (`dx = Math.max(0, c.minX - x, x - c.maxX)`, `dz = Math.max(0, c.minZ - z, z - c.maxZ)`) for `< 35 m` (não usar distância ao centro, senão prédios grandes nunca disparam o banner!).
+  - Modo atual (`A Pé` / `Rali da Poli` / `Circular 8012` / `Espectador` / `Câmera Livre`).
+  - Quando em `Rali da Poli`: barra de integridade (`100%` em verde/amarelo/`#C23B2A`), velocidade (`km/h`) e cronômetro (`00:00.0`).
+- **Banner de proximidade:** banner discreto no topo central com o nome do prédio/área mais próximo (`Reitoria`, `Biênio`, `Engenharia Elétrica`, `FEA 5`, `Restaurante da ECA` etc.) quando a distância até a **AABB** do collider (`dx = Math.max(0, c.minX - x, x - c.maxX)`, `dz = Math.max(0, c.minZ - z, z - c.maxZ)`) for `< 35 m` (não usar distância ao centro, senão prédios grandes nunca disparam o banner!).
 - Botões discretos no canto superior direito: `[M] Minimapa`, `[C] Chuva`, `Sobre`, `[ESC] Menu`.
 - **Modal `Sobre`:** créditos claros ao **[Stanford Simulator](https://stanfordsimulator.com)** (Matthew Yu) pela inspiração, **© OpenStreetMap contributors** pelos dados do mapa, e aviso *"Projeto independente, não afiliado à USP"*.
 
 ### 3. `src/ui/minimap.js`
 Exportar `createMinimap(worldGeojson, waterFeatures)`:
-- Pintar **uma única vez** em um `<canvas>` offscreen (`512x512`) usando bounds fixos cobrindo o campus (`x ∈ [-1200, 1200]`, `z ∈ [-1200, 1200]`): fundo `#6F8F4A`, faixas de água `waterFeatures` (Rio Pinheiros e Raia Olímpica em `#4C758A`), vias `#555A5E` e prédios `#DDD8CC`.
+- Pintar **uma única vez** em um `<canvas>` offscreen (`512x512`) usando bounds ajustados ao novo recorte (`x ∈ [-650, 650]`, `z ∈ [-600, 600]`): fundo `#6F8F4A`, gramados/jardins OSM, faixas de água `waterFeatures` (Raia Olímpica real e Rio Pinheiros em `#4C758A`), vias `#555A5E` e prédios `#DDD8CC`.
 - A cada frame (quando visível), apenas copiar o recorte ao redor do jogador (`ctx.drawImage(offscreen, ...)`) no canvas `160x160` do HUD e desenhar a seta de direção do jogador (`#F2C94C`).
 
 ### 4. `src/render/weather.js`
@@ -55,7 +55,7 @@ Exportar `createWeather(scene, lighting, roadMaterial)`:
 
 ## 🚫 Não Faça Isso
 - Não deixar o painel de debug `F3` ligado por padrão na tela final (começar escondido e só abrir se apertar `F3`).
-- Não redesenhar os 324 prédios no minimapa a cada frame (pinte 1x no offscreen canvas!).
+- Não redesenhar os 135 prédios no minimapa a cada frame (pinte 1x no offscreen canvas!).
 - Não usar `alert()` nem `confirm()` nativos do navegador.
 
 ---
@@ -63,8 +63,8 @@ Exportar `createWeather(scene, lighting, roadMaterial)`:
 ## ✅ Checklist de Verificação Visual (Para o Usuário Testar)
 1. Recarregue `http://localhost:8000`.
 2. [ ] O jogo abre numa **tela de título cinematográfica** com a câmera sobrevoando a USP no pôr do sol e o menu elegante no **canto inferior esquerdo**.
-3. [ ] Clicar em `Explorar a Pé` ou `Iniciar Rali do P1` faz transição limpa para o gameplay com HUD minimalista em português.
-4. [ ] Ao passar perto de prédios nomeados (Reitoria, Civil, Elétrica, FFLCH), o nome aparece discretamente no topo.
+3. [ ] Clicar em `Explorar a Pé` ou `Iniciar Rali da Poli` faz transição limpa para o gameplay com HUD minimalista em português.
+4. [ ] Ao passar perto de prédios nomeados (Reitoria, Biênio, Civil, Elétrica, FEA ou ECA), o nome aparece discretamente no topo.
 5. [ ] O minimapa (`M`) mostra prédios, ruas, rio e sua seta girando sem queda de FPS.
 6. [ ] Apertar `C` liga/desliga chuva leve e escurece sutilmente o asfalto/neblina.
 7. [ ] Clicar em `Sobre` mostra os créditos do OpenStreetMap e Stanford Simulator.
