@@ -12,28 +12,28 @@ documento é a referência detalhada das features.
 
 - **Tanque**: 50 m (eixo Z) × 25 m (eixo X) × 2 m de profundidade, com paredes,
   piso e borda (*coping*).
-- **10 raias de 25 m** no sentido da largura (X), empacotadas na **metade norte**
-  do comprimento (Z ∈ [-25, 0]), como nas fotos de referência.
+- **10 raias de 25 m** no sentido da largura (X), posicionadas na metade norte
+  do tanque (Z ∈ [-25, 0]), conforme a referência visual.
 - Cordas de raia com **flutuadores coloridos**, blocos de partida numerados e
   **bandeiras de costas**.
 - **Arquibancada em ferradura** instanciada, com arco ampliado (`-42°…222°`),
   degraus e **parede/parapeito de fundo** fechando o contorno do estádio.
 - **Mezanino** sobre o prédio norte: laje a 4,6 m, pilares, guarda-corpo metálico,
   friso/faixa azul, placas e escada lateral com corrimão.
-- **Prédio de serviço** ao norte com telão/placar e **ginásio** de telhado em
-  abóbada (*barrel vault*).
+- **Prédio de serviço** ao norte com frontão curvo, telão compacto sem texto e
+  **ginásio** de telhado em abóbada (*barrel vault*).
 - **Guarita** elevada em cima da arquibancada oeste, aberta (sem vidro), com
   plataforma, guarda-corpo e cobertura.
-- **Entorno**: deck, chão, árvores, postes de refletor, cerca e **guarda-sóis
-  verdes** no deck oeste (junto às raias e à câmera) e no deck sul.
+- **Entorno**: deck de concreto texturizado, chão, árvores, postes de refletor,
+  cerca e guarda-sóis verdes em pequenos grupos no deck.
 
 ## 2. Água e efeitos
 
-- Superfície com **shader próprio**: ondas senoidais, mistura raso/profundo,
-  fresnel e brilho especular do sol.
+- Superfície com **shader próprio**: ondulação variada, mistura raso/profundo,
+  fresnel, reflexo difuso do céu e espuma sutil nas cristas.
 - Cor turquesa clara, calibrada para lembrar a referência real.
-- **Espuma animada** nos nadadores: 3 anéis pulsantes na superfície + 9 bolhas
-  que sobem, balançam e somem, posicionadas atrás/ao redor do corpo.
+- **Espuma animada** nos nadadores: halo irregular, rastro branco e respingos
+  junto ao corpo, além de bolhas que sobem, balançam e somem.
 - A animação roda em `agents.update(t)`; os corpos permanecem estáticos (sem
   motion de nado).
 
@@ -62,12 +62,12 @@ Variação por instância: gênero, tom de pele, cabelo, cores de roupa, touca,
 
 ## 4. Nadadores, decoys e multidão
 
-- **Nadadores (classe 0 do YOLO)**: exatamente **1 atleta por raia**, cobrindo as
-  10 raias, em pose de nado, com touca e óculos, e espuma animada.
-- **Decoys detalhados**: 26 pessoas em pé no deck (oeste, sul, leste e norte),
+- **Nadadores (classe 0 do YOLO)**: 10 atletas, um em cada raia de 25 m, em pose
+  de nado, com touca, óculos e cores de alto contraste.
+- **Decoys detalhados**: 88 pessoas em pé e descansando nos bancos do deck,
   usando a classe `Human` completa, sem rótulo YOLO.
-- **Multidão instanciada** (`src/agents/crowd.js`): ~380 pessoas divididas entre
-  mezanino (80), arquibancada (260) e deck (40), com 5 `InstancedMesh`
+- **Multidão instanciada** (`src/agents/crowd.js`): ~1.220 pessoas divididas entre
+  mezanino (120), arquibancada (900) e deck (200), com 5 `InstancedMesh`
   (pernas, tronco, braços, cabeça, cabelo/boné) e cor por instância.
 - Pessoas em pé no deck e na arquibancada **nunca ficam dentro da água**: os
   posicionamentos respeitam a área do tanque.
@@ -76,7 +76,7 @@ Variação por instância: gênero, tom de pele, cabelo, cores de roupa, touca,
 
 | Tecla | Modo | Descrição |
 |---|---|---|
-| `1` | Guarita | Vista do dataset, ultra-wide ~0,5x (FOV 62° vertical), ~28° de inclinação |
+| `1` | Guarita | Vista do dataset (FOV 60° vertical), ~25° de inclinação |
 | `2` | Panorâmica | Vista aérea geral do complexo |
 | `3` | Close | Câmera baixa para inspecionar o modelo humano |
 
@@ -92,8 +92,8 @@ Variação por instância: gênero, tom de pele, cabelo, cores de roupa, touca,
 - Classe única inicial: `0 = swimmer`.
 - Overlay 2D de bounding boxes para auditoria (tecla `B`).
 - Exportação do frame atual (tecla `P`): **PNG + `.txt` YOLO + `data.yaml`**.
-- Randomizador (tecla `R`): reposiciona nadadores (mantendo 1 por raia) e aplica
-  jitter de câmera; também sorteia hora do dia, turbidez e vento.
+- Randomizador (tecla `R`): reposiciona nadadores ao longo dos 25 m das raias e
+  aplica jitter de câmera; também sorteia hora do dia, turbidez e vento.
 
 ## 7. Interface e experiência
 
@@ -108,8 +108,10 @@ Variação por instância: gênero, tom de pele, cabelo, cores de roupa, touca,
 |---|---|
 | `ORIGIN` | centroide geográfico da piscina |
 | `POOL` | comprimento, largura, profundidade, borda, nível d'água |
+| `BUILDING` | posição e dimensões do frontão curvo e do telão |
+| `LANDMARKS` | posição e altura do poste alto no enquadramento |
 | `LANES` | quantidade, largura, comprimento, região das raias |
-| `DECK` | margem do deck |
+| `DECK` | margem, bancos e guarda-sóis do deck |
 | `MEZZANINE` | largura, profundidade, altura e bordas do mezanino |
 | `CAMERAS` | posição, alvo, FOV e jitter de cada modo |
 | `DATASET` | classes, resolução, batch e splits |
@@ -148,5 +150,5 @@ src/
 
 - Checagem de sintaxe de todos os módulos ES.
 - Teste de runtime headless (WebGL via ANGLE/EGL): cena carrega sem erros,
-  ~4 mil meshes, 10 nadadores, 26 decoys, ~380 na multidão, 10 anotações YOLO e
+  cena com 10 nadadores, 88 decoys, ~1.220 pessoas na multidão e anotações YOLO,
   loader removido após o primeiro frame.

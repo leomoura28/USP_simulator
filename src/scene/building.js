@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { BUILDING } from '../config.js';
 import { THEME } from '../render/theme.js';
-import { addBox, mat, makeTextTexture } from './util.js';
+import { addBox, mat, makeScoreboardTexture } from './util.js';
 
 /**
  * Fundo norte: predio baixo de servico com telao + ginasio de telhado em
@@ -14,30 +15,52 @@ export function createBuilding(scene) {
   const dark = mat(0x1c2228, { roughness: 0.6 });
 
   // Predio baixo de servico (borda norte do deck)
-  const wallZ = -37;
-  addBox(group, [48, 4.6, 1.2], [0, 2.3, wallZ], white);
+  const wallZ = BUILDING.serviceWallZ;
+  const wallWidth = BUILDING.serviceWallWidth;
+  const wallHeight = BUILDING.serviceWallHeight;
+  const wallDepth = BUILDING.serviceWallDepth;
+  addBox(group, [wallWidth, wallHeight, wallDepth], [0, wallHeight / 2, wallZ], white);
+
+  // Frontao com coroamento curvo, visivel acima da cobertura do predio.
+  const curvedProfile = new THREE.Shape();
+  curvedProfile.moveTo(-wallWidth / 2, wallHeight);
+  curvedProfile.lineTo(wallWidth / 2, wallHeight);
+  curvedProfile.quadraticCurveTo(0, BUILDING.facadeCurveControlY, -wallWidth / 2, wallHeight);
+  const curvedFacade = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(curvedProfile, { depth: 0.18, bevelEnabled: false }),
+    white
+  );
+  curvedFacade.position.z = wallZ + wallDepth / 2 - 0.09;
+  curvedFacade.castShadow = true;
+  curvedFacade.receiveShadow = true;
+  group.add(curvedFacade);
 
   // Faixa azul decorativa
-  addBox(group, [48.2, 0.5, 0.06], [0, 3.4, wallZ + 0.62], mat(0x2b6fa6));
+  addBox(group, [wallWidth + 0.2, 0.5, 0.06], [0, 3.4, wallZ + wallDepth / 2 + 0.02], mat(0x2b6fa6));
 
   // Portas
-  for (let x = -18; x <= 18; x += 6) {
-    addBox(group, [2.2, 3.0, 0.08], [x, 1.5, wallZ + 0.62], mat(0x9aa6ad, { roughness: 0.7 }));
+  for (let x = -wallWidth / 2 + 6; x <= wallWidth / 2 - 6; x += 6) {
+    addBox(group, [2.2, 3.0, 0.08], [x, 1.5, wallZ + wallDepth / 2 + 0.02], mat(0x9aa6ad, { roughness: 0.7 }));
   }
 
-  // Telao / placar
-  const scoreTex = makeTextTexture('PACAEMBU', {
-    font: 'bold 96px system-ui, sans-serif',
-    color: '#e8f6ff',
-    bg: '#05080c'
-  });
+  // Telao compacto, montado na parte curva do frontao.
+  const scoreTex = makeScoreboardTexture();
   const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(11, 6.2),
+    new THREE.PlaneGeometry(BUILDING.scoreboardWidth, BUILDING.scoreboardHeight),
     new THREE.MeshBasicMaterial({ map: scoreTex })
   );
-  screen.position.set(-13, 9.4, wallZ + 0.7);
+  screen.position.set(
+    BUILDING.scoreboardX,
+    BUILDING.scoreboardY,
+    wallZ + BUILDING.scoreboardScreenOffset
+  );
   group.add(screen);
-  addBox(group, [11.6, 6.8, 0.3], [-13, 9.4, wallZ + 0.55], dark);
+  addBox(
+    group,
+    [BUILDING.scoreboardWidth + 0.35, BUILDING.scoreboardHeight + 0.25, BUILDING.scoreboardFrameDepth],
+    [BUILDING.scoreboardX, BUILDING.scoreboardY, wallZ + BUILDING.scoreboardFrameOffset],
+    dark
+  );
 
   // Ginasio com telhado em abobada
   const hallZ = -52;

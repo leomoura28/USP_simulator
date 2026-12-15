@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { POOL, LANES } from '../config.js';
 import { THEME } from '../render/theme.js';
-import { addBox, mat } from './util.js';
+import { addBox, mat, makeTileTexture } from './util.js';
+
+const hl = POOL.length / 2;
+const hw = POOL.width / 2;
 
 /**
  * Constroi o tanque (piso + paredes + borda) e a superficie d'agua.
@@ -9,13 +12,13 @@ import { addBox, mat } from './util.js';
  */
 export function createPool(scene) {
   const group = new THREE.Group();
-  const hw = POOL.width / 2;
-  const hl = POOL.length / 2;
   const d = POOL.depth;
   const t = POOL.wallThickness;
 
-  const tileMat = mat(THEME.TILE, { roughness: 0.55 });
-  const deepTileMat = mat(THEME.TILE_DARK, { roughness: 0.7 });
+  const tileMap = makeTileTexture({ base: '#d8ecec', grout: '#b6ced1', repeat: [5, 10] });
+  const deepMap = makeTileTexture({ base: '#2c98a8', grout: '#1d7482', repeat: [6, 12], seed: 9 });
+  const tileMat = mat(THEME.TILE, { roughness: 0.5, map: tileMap, bumpMap: tileMap, bumpScale: 0.01 });
+  const deepTileMat = mat(THEME.TILE_DARK, { roughness: 0.6, map: deepMap, bumpMap: deepMap, bumpScale: 0.012 });
   const copingMat = mat(THEME.COPING, { roughness: 0.9 });
   const lineMat = new THREE.MeshBasicMaterial({ color: THEME.LANE_LINE });
 
@@ -35,20 +38,20 @@ export function createPool(scene) {
   addBox(group, [POOL.width + t * 2, 0.1, cw], [0, 0.02, -(hl + t + cw / 2)], copingMat);
   addBox(group, [POOL.width + t * 2, 0.1, cw], [0, 0.02, hl + t + cw / 2], copingMat);
 
-  // Guias de raia no piso (apenas na metade com raias)
-  for (let j = 0; j <= LANES.count; j++) {
-    const z = LANES.regionStartZ + LANES.width * j;
-    addBox(group, [POOL.width - 0.2, 0.02, 0.08], [0, -d + 0.03, z], lineMat);
-  }
-  // Marcas transversais (T) no piso de cada raia
-  for (let j = 0; j < LANES.count; j++) {
-    const z = LANES.regionStartZ + LANES.width * (j + 0.5);
-    addBox(group, [1.2, 0.02, 0.08], [0, -d + 0.03, z], lineMat);
+  // Guias de fundo: 10 linhas de 25 m apenas na metade norte do tanque.
+  for (let i = 0; i < LANES.count; i++) {
+    const z = LANES.regionStartZ + LANES.width * (i + 0.5);
+    addBox(group, [LANES.length - 0.3, 0.02, 0.1], [0, -d + 0.03, z], lineMat);
+
+    // Marcas em T a 2 m de cada cabeceira.
+    for (const x of [-(LANES.length / 2 - 2), LANES.length / 2 - 2]) {
+      addBox(group, [0.08, 0.02, 0.9], [x, -d + 0.03, z], lineMat);
+    }
   }
 
   scene.add(group);
 
-  // Superficie d'agua (shader leve, sem dependencia de envMap)
+  // Superficie d'agua: ondas com variacao e espuma sutil de crista.
   const waterUniforms = {
     uTime: { value: 0 },
     uShallow: { value: new THREE.Color(THEME.WATER_SHALLOW) },
@@ -62,9 +65,18 @@ export function createPool(scene) {
     depthWrite: false,
     side: THREE.DoubleSide,
     vertexShader: `
+      uniform float uTime;
       varying vec3 vWorldPos;
+
+      float wave(vec2 p, float t) {
+        return sin(p.x * 1.7 + t * 1.05 + sin(p.y * 0.35)) * 0.020
+             + sin(p.y * 2.25 - t * 1.35 + cos(p.x * 0.55)) * 0.014
+             + sin((p.x + p.y) * 3.65 + t * 1.8) * 0.007;
+      }
+
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
+        wp.y += wave(wp.xz, uTime);
         vWorldPos = wp.xyz;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
@@ -76,26 +88,67 @@ export function createPool(scene) {
       uniform vec3 uSunDir;
       uniform vec3 uCamPos;
       varying vec3 vWorldPos;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float wave(vec2 p, float t) {
+        return sin(p.x * 1.7 + t * 1.05 + sin(p.y * 0.35)) * 0.020
+             + sin(p.y * 2.25 - t * 1.35 + cos(p.x * 0.55)) * 0.014
+             + sin((p.x + p.y) * 3.65 + t * 1.8) * 0.007;
+      }
+
       void main() {
+        vec2 p = vWorldPos.xz;
         vec3 V = normalize(uCamPos - vWorldPos);
-        float r1 = sin(vWorldPos.x * 1.5 + uTime * 1.3) * 0.5 + 0.5;
-        float r2 = sin(vWorldPos.z * 1.9 - uTime * 1.0 + vWorldPos.x * 0.4) * 0.5 + 0.5;
-        float ripple = r1 * 0.5 + r2 * 0.5;
-        vec3 col = mix(uDeep, uShallow, 0.42 + ripple * 0.34);
+
+        float r1 = sin(p.x * 1.9 + uTime * 1.25 + sin(p.y * 0.6)) * 0.5 + 0.5;
+        float r2 = sin(p.y * 2.4 - uTime * 1.05 + p.x * 0.42) * 0.5 + 0.5;
+        float r3 = sin((p.x + p.y) * 4.2 + uTime * 1.9) * 0.5 + 0.5;
+        float ripple = r1 * 0.42 + r2 * 0.38 + r3 * 0.20;
+        vec3 col = mix(uDeep, uShallow, 0.60 + ripple * 0.16);
+
+        // Reflexo do ceu nublado + fresnel.
         float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
-        col = mix(col, vec3(0.72, 0.92, 0.96), fres * 0.5);
-        vec3 N = normalize(vec3(0.18 * sin(vWorldPos.x * 2.2 + uTime), 1.0,
-                                0.18 * cos(vWorldPos.z * 2.0 + uTime)));
+        col = mix(col, vec3(0.72, 0.92, 0.93), fres * 0.42);
+
+        // Normal analitica (ondas + ripples finos).
+        float e = 0.08;
+        float h0 = wave(p, uTime);
+        float hx = wave(p + vec2(e, 0.0), uTime);
+        float hz = wave(p + vec2(0.0, e), uTime);
+        vec3 N = normalize(vec3((h0 - hx) / e, 1.0, (h0 - hz) / e));
+        N.x += sin(p.x * 6.1 + p.y * 2.3 + uTime * 2.4) * 0.08;
+        N.z += cos(p.y * 5.7 - p.x * 1.6 - uTime * 2.0) * 0.08;
+        N = normalize(N);
+
         vec3 H = normalize(uSunDir + V);
-        float spec = pow(max(dot(N, H), 0.0), 90.0);
-        col += vec3(1.0, 0.96, 0.82) * spec * 0.9;
-        gl_FragColor = vec4(col, 0.97);
+        float spec = pow(max(dot(N, H), 0.0), 42.0);
+        col += vec3(1.0, 0.98, 0.92) * spec * 0.55;
+
+        // Espuma sutil nas cristas, com variacao de ruido.
+        float foamNoise = noise(p * 2.7 + uTime * 0.12) * 0.6
+                        + noise(p * 5.9 - uTime * 0.09) * 0.4;
+        float foam = smoothstep(0.74, 0.96, ripple * 0.55 + foamNoise * 0.45);
+        foam *= smoothstep(0.0, 0.5, fres + 0.25);
+        col = mix(col, vec3(0.93, 0.98, 0.98), foam * 0.22);
+
+        gl_FragColor = vec4(col, 0.93);
       }
     `
   });
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(POOL.width, POOL.length), waterMat);
+  const waterGeo = new THREE.PlaneGeometry(POOL.width, POOL.length, 120, 240);
+  const water = new THREE.Mesh(waterGeo, waterMat);
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, POOL.waterLevel, 0);
+  water.renderOrder = 1;
   scene.add(water);
 
   return {

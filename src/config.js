@@ -2,8 +2,8 @@
 // Configuracao central do gemeo digital da Piscina Olimpica do Pacaembu.
 // Toda geometria, camera e exportacao YOLO deve ler daqui - nunca hardcodar.
 // Sistema de coordenadas: metros, Y para cima.
-//   X = largura da piscina (25 m)  -> direcao das raias de 25 m
-//   Z = comprimento da piscina (50 m)
+//   X = largura da piscina (25 m) e eixo longitudinal das raias
+//   Z = comprimento da piscina (50 m); as raias ocupam Z [-25, 0]
 //   Origem = centroide do poligono real em ref/pacaembu_piscina.geojson
 // ---------------------------------------------------------------------------
 
@@ -25,18 +25,60 @@ export const POOL = {
   waterLevel: -0.22
 };
 
-// 10 raias de 25 m no sentido da LARGURA (X), empacotadas na metade NORTE
-// do comprimento (Z em [-25, 0]). A metade sul fica como agua livre.
+export const BUILDING = {
+  serviceWallZ: -37,
+  serviceWallWidth: 48,
+  serviceWallHeight: 4.6,
+  serviceWallDepth: 1.2,
+  facadeCurveControlY: 13.4,
+  scoreboardX: 0,
+  scoreboardY: 7.0,
+  scoreboardWidth: 4.1,
+  scoreboardHeight: 2.3,
+  scoreboardScreenOffset: 0.9,
+  scoreboardFrameOffset: 0.76,
+  scoreboardFrameDepth: 0.28
+};
+
+export const LANDMARKS = {
+  heroLightPole: {
+    x: 22,
+    z: 9,
+    height: 15
+  }
+};
+
+// 10 raias de 25 m no sentido da largura (X), posicionadas na metade norte
+// do tanque e distribuidas ao longo de Z em faixas de 2,5 m.
 export const LANES = {
   count: 10,
-  width: 2.5,          // 10 x 2.5 = 25 m -> metade do comprimento
-  length: 25,          // comprimento da raia = largura da piscina (X)
-  regionStartZ: -25,   // inicio (borda norte) da area com raias
-  blockEndSign: +1     // blocos no lado +X (leste)
+  width: 2.5,          // 10 x 2.5 = 25 m, distribuidos ao longo de Z
+  length: 25,          // cada raia ocupa a largura da piscina (eixo X)
+  regionStartZ: -25,    // metade norte da piscina: Z [-25, 0]
+  blockEndSign: 1       // blocos na cabeceira leste (+X)
 };
 
 export const DECK = {
-  margin: 11 // deck se estende 11 m alem do tanque em cada lado
+  margin: 11, // deck se estende 11 m alem do tanque em cada lado
+  // Bancos simples onde os decoys aparecem sentados/descansando.
+  benches: [
+    { x: -15.2, z: 10.5, rot: Math.PI / 2 },
+    { x: -15.2, z: 15.0, rot: Math.PI / 2 },
+    { x: -15.2, z: 19.5, rot: Math.PI / 2 },
+    { x: -7.0, z: 29.0, rot: Math.PI },
+    { x: -1.5, z: 29.0, rot: Math.PI },
+    { x: 4.0, z: 29.0, rot: Math.PI },
+    { x: 14.8, z: 7.0, rot: -Math.PI / 2 },
+    { x: 14.8, z: 11.5, rot: -Math.PI / 2 }
+  ],
+  umbrellas: [
+    { x: -17.4, z: -7, radius: 1.35 },
+    { x: -17.4, z: 9, radius: 1.35 },
+    { x: -11, z: 29, radius: 1.35 },
+    { x: -1, z: 29, radius: 1.35 },
+    { x: 9, z: 29, radius: 1.35 },
+    { x: -16, z: 31, radius: 1.35 }
+  ]
 };
 
 // Mezanino do Pacaembu: plataforma elevada sobre o predio norte, de frente
@@ -53,9 +95,9 @@ export const MEZZANINE = {
 export const CAMERAS = {
   guarita: {
     name: 'Vista da guarita',
-    fov: 62,                       // ultra-wide (~0,5x de celular; ~120 deg diagonal)
-    position: [-31.5, 14.0, 0.0],  // em cima da arquibancada oeste, recuada ~1.5 m
-    target: [-4.0, 0.0, -9.0],     // mira a area das raias (metade norte)
+    fov: 60,                        // grande angular, mas menos distorcida
+    position: [-24.0, 8.6, 1.2],    // mais perto e mais baixa, como a foto real
+    target: [-1.5, -2.8, -7.0],     // enquadra o tanque e aproxima a borda inferior
     jitterPanDeg: 2.0,
     jitterTiltDeg: 2.0
   },
@@ -85,12 +127,15 @@ export const DATASET = {
 };
 
 export const AGENTS = {
-  swimmerCount: 10,
-  decoyCount: 26,          // pessoas detalhadas na borda/deck
-  crowdMezzanine: 80,      // publico no mezanino
-  crowdStands: 260,        // publico na arquibancada
-  crowdDeck: 40,           // publico em pe no deck
+  swimmerCount: 10,        // um nadador em cada raia de 25 m
+  swimmerEndClearance: 1.5, // margem segura dos nadadores em relacao as cabeceiras
+  decoyCount: 88,           // pessoas detalhadas na borda/deck, sem label
+  crowdMezzanine: 120,     // publico no mezanino
+  crowdStands: 900,        // publico na arquibancada (em pe e sentado)
+  crowdDeck: 200,          // publico em pe no deck
   // Escala global dos humanos: deixa as pessoas um pouco menores em relacao
-  // a piscina, como nas fotos reais (de ~1,75 m para ~1,5 m aparentes).
-  humanScale: 0.86
+  // a piscina, como nas fotos reais. Nadadores recebem um reforco para a
+  // silhueta ficar legivel a distancia.
+  humanScale: 0.9,
+  swimmerScale: 1.15
 };

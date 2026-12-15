@@ -1,20 +1,33 @@
 import * as THREE from 'three';
-import { POOL, DECK } from '../config.js';
+import { POOL, DECK, LANDMARKS } from '../config.js';
 import { THEME } from '../render/theme.js';
-import { addBox, mat } from './util.js';
+import { addBox, mat, makeConcreteTexture } from './util.js';
 
 function createGround(group) {
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(320, 64),
-    mat(0x8a9167, { roughness: 1.0 })
+    mat(0x838b6b, { roughness: 1.0 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.32;
   ground.receiveShadow = true;
   group.add(ground);
 
-  // Deck em moldura ao redor do tanque
-  const deckMat = mat(THEME.DECK, { roughness: 0.95 });
+  // Deck em moldura ao redor do tanque, com concreto texturizado.
+  const deckTex = makeConcreteTexture({
+    base: '#ccc7ba',
+    dark: '#aaa496',
+    light: '#ded9cc',
+    joints: 256,
+    seed: 21,
+    repeat: [4, 7]
+  });
+  const deckMat = mat(THEME.DECK, {
+    roughness: 0.96,
+    map: deckTex,
+    bumpMap: deckTex,
+    bumpScale: 0.022
+  });
   const hw = POOL.width / 2 + POOL.wallThickness + POOL.coping;
   const hl = POOL.length / 2 + POOL.wallThickness + POOL.coping;
   const dx = POOL.width / 2 + DECK.margin;
@@ -24,6 +37,18 @@ function createGround(group) {
   addBox(group, [dx - hw, 0.3, dz * 2], [(hw + dx) / 2, -0.15, 0], deckMat);
   addBox(group, [hw * 2, 0.3, dz - hl], [0, -0.15, -(hl + dz) / 2], deckMat);
   addBox(group, [hw * 2, 0.3, dz - hl], [0, -0.15, (hl + dz) / 2], deckMat);
+
+  // Canaleta de drenagem perimetral escura, logo apos o coping.
+  const drainMat = mat(0x666862, { roughness: 0.85, metalness: 0.15 });
+  const drainInset = POOL.coping + 0.16;
+  addBox(group, [0.18, 0.04, POOL.length + 2 * (POOL.wallThickness + drainInset)],
+    [-(POOL.width / 2 + POOL.wallThickness + drainInset), 0.005, 0], drainMat);
+  addBox(group, [0.18, 0.04, POOL.length + 2 * (POOL.wallThickness + drainInset)],
+    [POOL.width / 2 + POOL.wallThickness + drainInset, 0.005, 0], drainMat);
+  addBox(group, [POOL.width + 2 * (POOL.wallThickness + drainInset), 0.04, 0.18],
+    [0, 0.005, -(POOL.length / 2 + POOL.wallThickness + drainInset)], drainMat);
+  addBox(group, [POOL.width + 2 * (POOL.wallThickness + drainInset), 0.04, 0.18],
+    [0, 0.005, POOL.length / 2 + POOL.wallThickness + drainInset], drainMat);
 }
 
 function createTrees(group) {
@@ -75,20 +100,13 @@ function createUmbrellas(group) {
   const poleMat = mat(0x8b8b84, { roughness: 0.7 });
   const green = [0x2f6b46, 0x3a7a52, 0x275a3a, 0x33684a];
 
-  // Guarda-sois verdes no deck proximo da camera, junto as raias (oeste).
-  const laneSpots = [
-    [-17.4, -22], [-16.2, -17], [-17.6, -12], [-16.0, -7],
-    [-17.4, -2], [-16.2, 3]
-  ];
-  // Guarda-sois do deck sul (fora da agua: z > 26.5)
-  const southSpots = [
-    [-6, 28], [-2, 29], [3, 28], [8, 30], [-10, 31], [12, 28.5]
-  ];
-
-  const all = [
-    ...laneSpots.map(([x, z], i) => ({ x, z, color: green[i % green.length], r: 1.75 })),
-    ...southSpots.map(([x, z], i) => ({ x, z, color: green[i % green.length], r: 1.5 }))
-  ];
+  // Guarda-sois em pequenos grupos no deck proximo, como na referencia.
+  const all = DECK.umbrellas.map(({ x, z, radius }, i) => ({
+    x,
+    z,
+    color: green[i % green.length],
+    r: radius
+  }));
 
   for (const { x, z, color, r } of all) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6), poleMat);
@@ -101,7 +119,6 @@ function createUmbrellas(group) {
     canopy.castShadow = true;
     group.add(canopy);
 
-    // Ponta e nervuras discretas
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.18, 8), poleMat);
     tip.position.set(x, 2.88, z);
     group.add(tip);
@@ -111,18 +128,48 @@ function createUmbrellas(group) {
 function createLightPoles(group) {
   const poleMat = mat(0x9a9c98, { roughness: 0.6, metalness: 0.4 });
   const lampMat = mat(0x2a2d30, { roughness: 0.5 });
-  // Evita postes na linha de visao da camera da guarita (z ~ 0).
+  // Postes nao bloqueiam a linha de visao da guarita.
   const positions = [
-    [-24, -30], [24, -30], [-24, 30], [24, 30], [-24, 14], [24, 14]
+    [-24, -30], [24, -30], [-24, 30], [24, 30], [-24, 14]
   ];
   for (const [x, z] of positions) {
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 13, 8), poleMat);
     pole.position.set(x, 6.5, z);
     pole.castShadow = true;
     group.add(pole);
-    // Refletor desligado
     addBox(group, [1.6, 0.5, 0.5], [x, 13.2, z], lampMat);
   }
+
+  // Poste alto no canto direito do enquadramento, como na foto real.
+  const { x: heroX, z: heroZ, height: heroH } = LANDMARKS.heroLightPole;
+  const hero = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, heroH, 10), poleMat);
+  hero.position.set(heroX, heroH / 2, heroZ);
+  hero.castShadow = true;
+  group.add(hero);
+  // Travessa e refletores no topo
+  addBox(group, [2.6, 0.18, 0.2], [heroX, heroH - 0.5, heroZ], poleMat);
+  for (const dx of [-0.9, 0, 0.9]) {
+    addBox(group, [0.55, 0.34, 0.28], [heroX + dx, heroH - 0.2, heroZ], lampMat);
+  }
+}
+
+function createBench(group, bench) {
+  const wood = mat(0x6e6a5c, { roughness: 0.9 });
+  const frame = mat(0x4a4d4f, { roughness: 0.6, metalness: 0.35 });
+  const seat = new THREE.Group();
+  seat.position.set(bench.x, 0, bench.z);
+  seat.rotation.y = bench.rot;
+  group.add(seat);
+
+  addBox(seat, [2.0, 0.08, 0.48], [0, 0.46, 0], wood);
+  addBox(seat, [2.0, 0.5, 0.06], [0, 0.72, -0.22], wood);
+  for (const dx of [-0.78, 0.78]) {
+    addBox(seat, [0.07, 0.45, 0.42], [dx, 0.225, 0], frame);
+  }
+}
+
+function createBenches(group) {
+  for (const bench of DECK.benches) createBench(group, bench);
 }
 
 function createFence(group) {
@@ -149,6 +196,7 @@ export function createEnvironment(scene) {
   createTrees(group);
   createUmbrellas(group);
   createLightPoles(group);
+  createBenches(group);
   createFence(group);
   scene.add(group);
   return { group };

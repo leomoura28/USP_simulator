@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { THEME } from '../render/theme.js';
-import { mat } from './util.js';
+import { mat, makeConcreteTexture } from './util.js';
 
 /**
  * Arquibancada em ferradura (elipse) ao redor do lado sul + laterais,
@@ -19,9 +19,17 @@ export function createGrandstand(scene) {
   const T_MIN = -42 * Math.PI / 180;
   const T_MAX = 222 * Math.PI / 180;
 
+  const standTex = makeConcreteTexture({
+    base: '#c4bca8', dark: '#a49c88', light: '#d5cdba',
+    joints: 0, seed: 33, repeat: [3, 3]
+  });
   const materials = [
-    mat(THEME.STAND, { roughness: 0.95 }),
-    mat(THEME.STAND_ALT, { roughness: 0.95 })
+    mat(THEME.STAND, {
+      roughness: 0.96, map: standTex, bumpMap: standTex, bumpScale: 0.02
+    }),
+    mat(THEME.STAND_ALT, {
+      roughness: 0.96, map: standTex, bumpMap: standTex, bumpScale: 0.02
+    })
   ];
 
   const dummy = new THREE.Object3D();

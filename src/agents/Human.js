@@ -462,6 +462,7 @@ export class Human {
     const knee = new THREE.Group();
     knee.position.set(0, -0.43, 0);
     hip.add(knee);
+    this.joints[side > 0 ? 'kneeL' : 'kneeR'] = knee;
     knee.add(ellipsoid(0.052, 0.05, 0.05, skin, 12, 10));
 
     const calf = capsule(0.05, 0.245, skin, 6, 14);
@@ -521,19 +522,41 @@ export class Human {
     return this;
   }
 
+  poseSitting() {
+    this.rig.position.set(0, -0.5, 0);
+    this.rig.quaternion.identity();
+
+    const { shoulderL, shoulderR, hipL, hipR, kneeL, kneeR, neck } = this.joints;
+    if (neck) neck.rotation.set(0.12, 0, 0);
+    if (shoulderL) shoulderL.rotation.set(0.28, 0.05, 0.2);
+    if (shoulderR) shoulderR.rotation.set(0.28, -0.05, -0.2);
+    if (hipL) hipL.rotation.set(-Math.PI / 2, 0, 0.07);
+    if (hipR) hipR.rotation.set(-Math.PI / 2, 0, -0.07);
+    if (kneeL) kneeL.rotation.set(Math.PI / 2, 0, 0);
+    if (kneeR) kneeR.rotation.set(Math.PI / 2, 0, 0);
+
+    const k = this.opts.scale;
+    this.group.userData.pose = 'sitting';
+    this.centerY = 0.44 * k;
+    this.halfExtents = { x: 0.32 * k, y: 0.58 * k, z: 0.46 * k };
+    return this;
+  }
+
   poseSwimming() {
     // +Y canonical -> +X (cabeca), +Z canonical -> -Y (barriga p/ baixo)
     this.rig.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, -Math.PI / 2, 'XYZ'));
-    this.rig.position.set(-0.9, 0.06, 0);
+    this.rig.position.set(-0.9, 0.11, 0);
 
     const { shoulderL, shoulderR, hipL, hipR, neck } = this.joints;
-    if (neck) neck.rotation.set(-0.55, 0, 0);
+    if (neck) neck.rotation.set(-0.42, 0, 0);
 
-    // Bracos estendidos a frente
-    if (shoulderL) shoulderL.rotation.set(0, 0, Math.PI - 0.12);
-    if (shoulderR) shoulderR.rotation.set(0, 0, Math.PI + 0.12);
-    if (hipL) hipL.rotation.set(0, 0, 0.05);
-    if (hipR) hipR.rotation.set(0, 0, -0.05);
+    // Bracada assimetrica: um braco a frente, outro abrindo para o lado.
+    const mirrored = Math.random() < 0.5;
+    const lead = mirrored ? -1 : 1;
+    if (shoulderL) shoulderL.rotation.set(0, 0, Math.PI - lead * (0.22 + Math.random() * 0.55));
+    if (shoulderR) shoulderR.rotation.set(0, 0, Math.PI + lead * (0.22 + Math.random() * 0.55));
+    if (hipL) hipL.rotation.set(0, 0, 0.10 + Math.random() * 0.12);
+    if (hipR) hipR.rotation.set(0, 0, -0.10 - Math.random() * 0.12);
 
     const k = this.opts.scale;
     this.group.userData.pose = 'swimming';

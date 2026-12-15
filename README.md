@@ -8,10 +8,10 @@ Layout implementado, fiel às dimensões reais (`ref/pacaembu_piscina.geojson`,
 `length=50`, `width=25`, `depth=2`, `swimming_lanes=10`):
 
 - tanque de **50 m (Z) × 25 m (X) × 2 m**;
-- **10 raias de 25 m no sentido da largura (X)**, empacotadas na **metade norte**
-  do comprimento (cobrem 25 dos 50 m), com blocos de partida e bandeiras de costas;
+- **10 raias de 25 m no sentido da largura (X)**, na metade norte do tanque
+  (Z de -25 m a 0 m), com blocos de partida e bandeiras de costas;
 - arquibancada em ferradura, guarita elevada (câmera `1`), prédio de serviço com
-  telão e ginásio de telhado em abóbada ao fundo, árvores, guarda-sóis e refletores.
+  frontão curvo e telão compacto, ginásio em abóbada, árvores e refletores.
 
 ## Executar
 
@@ -40,7 +40,7 @@ O servidor próprio responde em `/health` com HTTP 200. Isso evita o falso erro
 
 | Tecla | Ação |
 |---|---|
-| `1` | Câmera da guarita (vista do dataset, ultra-wide ~0,5x, ~28° de inclinação) |
+| `1` | Câmera da guarita (vista do dataset, FOV 60°, inclinação ~25°) |
 | `2` | Vista panorâmica |
 | `3` | Close nos humanos (inspeção do modelo) |
 | `B` | Liga/desliga o overlay das bounding boxes YOLO |
@@ -86,14 +86,17 @@ src/
 Implementado:
 
 - geometria base calibrada e modularizada;
-- 10 raias transversais de 25 m cobrindo metade do tanque;
+- 10 raias transversais de 25 m na metade norte da piscina;
+- 10 nadadores, um por raia, distribuídos ao longo dos 25 m de cada raia;
 - câmera da guarita + panorâmica, com jitter;
-- humanos procedurais detalhados (tronco, rosto com olhos/pupila/nariz/boca, mãos com dedos, pés com dedos, touca, óculos, maiô/sunga/camisa), em poses de pé e de nado;
+- humanos procedurais detalhados (tronco, rosto com olhos/pupila/nariz/boca, mãos com dedos, pés com dedos, touca, óculos, maiô/sunga/camisa), em poses de pé, descanso e nado;
 - mezanino do Pacaembu sobre o prédio norte (laje, pilares, guarda-corpo, escada);
 - arquibancada em ferradura ampliada, com parede de fundo e concreto amarelado;
-- multidão instanciada (~380 pessoas) no mezanino, arquibancada e deck, com cores variadas;
-- guarda-sóis verdes no deck oeste, junto às raias e à câmera;
-- espuma e bolhas animadas atrás/acima dos nadadores de raia;
+- multidão instanciada (~1.220 pessoas) no mezanino, arquibancada e deck, com
+  concentração maior nas áreas próximas à piscina;
+- 88 decoys detalhados sem rótulo, em pé e sentados nos bancos do deck;
+- guarda-sóis verdes em pequenos grupos no deck próximo;
+- rastro e espuma animados ao redor dos nadadores, além de ondulação variável;
 - tela de loading animada, removida após o primeiro frame renderizado;
 - projeção YOLO real (AABB de mundo -> tela, clipping `[0,1]`);
 - overlay de bounding boxes e exportação PNG/TXT/YAML.

@@ -1,84 +1,179 @@
 import * as THREE from 'three';
-import { POOL, LANES, AGENTS } from '../config.js';
+import { POOL, LANES, AGENTS, DECK } from '../config.js';
 import { Human } from './Human.js';
 import { createCrowd } from './crowd.js';
+import { makeWakeTexture, makeFoamTexture } from '../scene/util.js';
 
 const wl = POOL.waterLevel;
+const laneCenterZ = (lane) => LANES.regionStartZ + LANES.width * (lane + 0.5);
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function sampleLaneLength(count) {
+  const usableLength = LANES.length - AGENTS.swimmerEndClearance * 2;
+  const segmentLength = usableLength / count;
+  const positions = Array.from({ length: count }, (_, i) => (
+    -LANES.length / 2 + AGENTS.swimmerEndClearance
+      + (i + 0.5 + rand(-0.2, 0.2)) * segmentLength
+  ));
+
+  for (let i = positions.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [positions[i], positions[j]] = [positions[j], positions[i]];
+  }
+  return positions;
+}
+
+let wakeTexture = null;
+let foamTexture = null;
+function getWakeTexture() {
+  if (!wakeTexture) wakeTexture = makeWakeTexture();
+  return wakeTexture;
+}
+function getFoamTexture() {
+  if (!foamTexture) foamTexture = makeFoamTexture();
+  return foamTexture;
+}
 
 // ---------------------------------------------------------------------------
-// Espuma procedural: aneis na superficie + bolhas subindo (animado no update).
+// Espuma procedural: aneis, esteira/rastro branco na agua, manchas e bolhas.
+// Tudo animado no update; o corpo do nadador permanece estatico (sem ciclo).
 // ---------------------------------------------------------------------------
 function createFoam(group) {
   const foam = new THREE.Group();
+  foam.renderOrder = 3;
   group.add(foam);
 
-  const rings = [];
-  for (let i = 0; i < 3; i++) {
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42 + i * 0.13, 0.026, 6, 28),
+  // Halo irregular de espuma em volta do corpo (substitui aneis perfeitos).
+  const halo = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.75, 1.32),
+    new THREE.MeshBasicMaterial({
+      map: getFoamTexture(),
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.62,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.set(-0.06, 0.003, 0);
+  halo.renderOrder = 3;
+  foam.add(halo);
+
+  // Rastro branco alongado atras do nadador (cabeca aponta +X local).
+  const wake = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.35, 1.05),
+    new THREE.MeshBasicMaterial({
+      map: getWakeTexture(),
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    })
+  );
+  wake.rotation.x = -Math.PI / 2;
+  wake.position.set(-1.2, 0.002, 0);
+  wake.renderOrder = 2;
+  foam.add(wake);
+
+  // Manchas de espuma em volta do tronco/bracos.
+  const patches = [];
+  const patchGeo = new THREE.SphereGeometry(1, 8, 6);
+  for (let i = 0; i < 9; i++) {
+    const patch = new THREE.Mesh(
+      patchGeo,
       new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.35,
-        depthWrite: false,
-        side: THREE.DoubleSide
+        opacity: 0.34,
+        depthWrite: false
       })
     );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = i * 0.004;
-    ring.scale.set(1.65, 1, 1);
-    foam.add(ring);
-    rings.push(ring);
+    const side = i % 2 === 0 ? 1 : -1;
+    patch.position.set(
+      rand(-0.9, 0.75),
+      0.004,
+      side * rand(0.12, 0.42)
+    );
+    patch.scale.set(rand(0.07, 0.19), 0.018, rand(0.035, 0.085));
+    patch.userData.baseX = patch.position.x;
+    patch.userData.baseZ = patch.position.z;
+    patch.userData.phase = Math.random() * Math.PI * 2;
+    patch.renderOrder = 3;
+    foam.add(patch);
+    patches.push(patch);
   }
 
+  // Gotas/bolhas que sobem e somem.
   const bubbles = [];
   const bubbleGeo = new THREE.SphereGeometry(0.03, 6, 5);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 14; i++) {
     const b = new THREE.Mesh(
       bubbleGeo,
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false })
     );
-    b.position.set(-0.15 - Math.random() * 0.85, 0.02, (Math.random() - 0.5) * 0.7);
+    b.position.set(rand(-1.0, 0.8), 0.02, rand(-0.45, 0.45));
     b.userData.baseX = b.position.x;
     b.userData.baseZ = b.position.z;
     b.userData.phase = Math.random();
-    b.userData.speed = 0.35 + Math.random() * 0.55;
+    b.userData.speed = 0.35 + Math.random() * 0.65;
+    b.userData.size = 0.6 + Math.random() * 0.9;
+    b.renderOrder = 4;
     foam.add(b);
     bubbles.push(b);
   }
 
-  group.userData.foam = { group: foam, rings, bubbles };
+  group.userData.foam = { group: foam, halo, wake, patches, bubbles };
   const s = group.scale.x || 1;
-  foam.position.y = 0.015 / s; // superficie da agua (grupo em y = waterLevel)
+  foam.position.y = 0.02 / s; // superficie da agua (grupo em y = waterLevel)
   return foam;
 }
 
 function animateFoam(foam, t) {
-  for (let i = 0; i < foam.rings.length; i++) {
-    const ring = foam.rings[i];
-    const pulse = 1 + 0.09 * Math.sin(t * 2.1 + i * 1.6);
-    ring.scale.set(1.65 * pulse, pulse, pulse);
-    ring.material.opacity = 0.16 + 0.16 * (0.5 + 0.5 * Math.sin(t * 2.5 + i));
+  if (foam.halo) {
+    const pulse = 1 + 0.035 * Math.sin(t * 2.1);
+    foam.halo.scale.set(pulse, 1 + 0.05 * Math.sin(t * 2.6), pulse);
+    foam.halo.material.opacity = 0.52 + 0.1 * Math.sin(t * 2.3);
+    foam.halo.position.z = Math.sin(t * 1.2) * 0.025;
+  }
+
+  if (foam.wake) {
+    foam.wake.material.opacity = 0.58 + 0.12 * Math.sin(t * 2.0);
+    foam.wake.scale.x = 1 + 0.025 * Math.sin(t * 1.7);
+  }
+
+  for (const p of foam.patches) {
+    const pulse = 0.85 + 0.25 * Math.sin(t * 2.7 + p.userData.phase);
+    p.position.y = 0.004 + 0.004 * Math.sin(t * 2 + p.userData.phase);
+    p.position.x = p.userData.baseX + Math.sin(t * 1.4 + p.userData.phase) * 0.05;
+    p.position.z = p.userData.baseZ + Math.cos(t * 1.1 + p.userData.phase) * 0.035;
+    p.material.opacity = 0.24 + 0.16 * pulse;
   }
 
   for (const b of foam.bubbles) {
     const p = (t * b.userData.speed + b.userData.phase) % 1;
-    b.position.y = 0.015 + p * 0.34;
-    b.position.x = b.userData.baseX + Math.sin(t * 3 + b.userData.phase * 6) * 0.025;
-    b.position.z = b.userData.baseZ + Math.cos(t * 2.5 + b.userData.phase * 5) * 0.025;
-    b.material.opacity = 0.55 * (1 - p);
+    b.position.y = 0.02 + p * 0.38;
+    b.position.x = b.userData.baseX + Math.sin(t * 3 + b.userData.phase * 6) * 0.035;
+    b.position.z = b.userData.baseZ + Math.cos(t * 2.5 + b.userData.phase * 5) * 0.035;
+    b.material.opacity = 0.62 * (1 - p);
+    b.scale.setScalar(b.userData.size * (0.7 + p * 0.8));
   }
 }
 
 // ---------------------------------------------------------------------------
 /** Nadador detalhado (classe 0). */
 function makeSwimmer() {
+  const suits = [0x182b3a, 0x263e78, 0x9d3837, 0xe7e4d8];
+  const caps = [0xf1d34b, 0xe8ece8, 0xd94b3f, 0x2586ac];
   const human = new Human({
     gender: Math.random() < 0.5 ? 'male' : 'female',
     outfit: Math.random() < 0.55 ? 'jammer' : 'onepiece',
     cap: true,
     goggles: true,
-    scale: AGENTS.humanScale
+    suit: suits[Math.floor(Math.random() * suits.length)],
+    capColor: caps[Math.floor(Math.random() * caps.length)],
+    scale: AGENTS.humanScale * AGENTS.swimmerScale
   });
   human.poseSwimming();
   createFoam(human.group);
@@ -86,15 +181,16 @@ function makeSwimmer() {
 }
 
 /** Pessoa em pe na borda/deck (decoy, sem rotulo YOLO). */
-function makeDecoy() {
+function makeDecoy(sitting = false) {
   const human = new Human({
     gender: Math.random() < 0.5 ? 'male' : 'female',
-    outfit: 'shirt',
-    cap: Math.random() < 0.18,
+    outfit: Math.random() < 0.62 ? 'shirt' : 'jammer',
+    cap: Math.random() < 0.22,
     goggles: false,
-    scale: AGENTS.humanScale
+    scale: AGENTS.humanScale * rand(0.95, 1.08)
   });
-  human.poseStanding();
+  if (sitting) human.poseSitting();
+  else human.poseStanding();
   return human;
 }
 
@@ -106,16 +202,18 @@ export function createAgents(scene) {
   const swimmers = [];
   const decoys = [];
 
-  const laneZ = (lane) => LANES.regionStartZ + LANES.width * (lane + 0.5);
+  // Distribui os nadadores ao longo dos 25 m de cada raia.
+  const totalSwimmers = AGENTS.swimmerCount;
+  const lanePositions = sampleLaneLength(totalSwimmers);
 
-  // Exatamente um atleta por raia, cobrindo todas as raias.
-  const totalSwimmers = Math.min(AGENTS.swimmerCount, LANES.count);
   for (let i = 0; i < totalSwimmers; i++) {
     const lane = i % LANES.count;
-    const x = (Math.random() - 0.5) * (POOL.width - 3);
+    const x = lanePositions[i];
+    const z = laneCenterZ(lane);
+
     const human = makeSwimmer();
-    human.group.position.set(x, wl, laneZ(lane));
-    // Nadadores de raia apontam apenas no sentido da raia (+X ou -X).
+    human.group.position.set(x, wl, z);
+    // Corpo ao longo de X; cabeca aponta para uma das duas cabeceiras.
     human.group.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
     group.add(human.group);
 
@@ -130,30 +228,62 @@ export function createAgents(scene) {
       halfExtents: human.halfExtents,
       centerY: human.centerY,
       baseX: x,
+      baseZ: z,
       phase: Math.random() * Math.PI * 2
     });
   }
 
-  // Decoys na borda / deck (nao recebem label YOLO)
-  const decoySpots = [
-    // oeste (perto da camera)
-    [-15.5, -21], [-16.5, -15], [-15, -9], [-16.5, -3], [-15, 3],
-    [-16.5, 9], [-15, 15], [-16.5, 20], [-15, 25],
-    // sul (somente no deck, fora da agua: z > 26)
-    [-10, 27.5], [-5, 29], [0, 27.5], [5, 29], [10, 27.5],
-    [14, 28], [-13, 30],
-    // leste
-    [15, -17], [16.5, -11], [15, -5], [16.5, 1], [15, 7], [16.5, 13],
-    // norte
-    [-8, -29], [-2, -28], [5, -29], [11, -28], [17, -27]
-  ];
-  for (let i = 0; i < Math.min(AGENTS.decoyCount, decoySpots.length); i++) {
-    const [x, z] = decoySpots[i];
-    const human = makeDecoy();
-    human.group.position.set(x, 0, z);
-    human.group.rotation.y = Math.random() * Math.PI * 2;
+  // ---------------------------------------------------------------
+  // Decoys detalhados: em pe na borda e sentados nos bancos.
+  // ---------------------------------------------------------------
+  const seatedCount = Math.min(AGENTS.decoyCount, DECK.benches.length * 2);
+  const standingCount = AGENTS.decoyCount - seatedCount;
+  const westStanding = Math.round(standingCount * 0.42);
+  const southStanding = Math.round(standingCount * 0.28);
+  const eastStanding = Math.round(standingCount * 0.18);
+  const northStanding = standingCount - westStanding - southStanding - eastStanding;
+  const standingSpots = [];
+
+  for (let i = 0; i < westStanding; i++) {
+    standingSpots.push({ x: rand(-19, -13.8), z: rand(-25, 27), rot: Math.PI / 2 });
+  }
+  for (let i = 0; i < southStanding; i++) {
+    standingSpots.push({ x: rand(-16, 16), z: rand(27.5, 32), rot: Math.PI });
+  }
+  for (let i = 0; i < eastStanding; i++) {
+    standingSpots.push({ x: rand(13.8, 19), z: rand(-22, 24), rot: -Math.PI / 2 });
+  }
+  for (let i = 0; i < northStanding; i++) {
+    standingSpots.push({ x: rand(-16, 16), z: rand(-30, -26.8), rot: 0 });
+  }
+
+  for (const spot of standingSpots) {
+    const human = makeDecoy(false);
+    human.group.position.set(spot.x, 0, spot.z);
+    human.group.rotation.y = spot.rot + rand(-0.6, 0.6);
     group.add(human.group);
-    decoys.push({ id: `decoy-${i + 1}`, classId: null, object: human.group, human });
+    decoys.push({ id: `decoy-${decoys.length + 1}`, classId: null, object: human.group, human });
+  }
+
+  // Distribui os decoys sentados pelos bancos, sem ultrapassar o total configurado.
+  let seated = 0;
+  for (const bench of DECK.benches) {
+    const tx = Math.cos(bench.rot);
+    const tz = -Math.sin(bench.rot);
+    for (const off of [-0.5, 0.5]) {
+      if (seated >= seatedCount) break;
+      const human = makeDecoy(true);
+      human.group.position.set(
+        bench.x + tx * off,
+        0.06,
+        bench.z + tz * off
+      );
+      human.group.rotation.y = bench.rot;
+      group.add(human.group);
+      decoys.push({ id: `decoy-${decoys.length + 1}`, classId: null, object: human.group, human });
+      seated++;
+    }
+    if (seated >= seatedCount) break;
   }
 
   scene.add(group);
@@ -166,22 +296,25 @@ export function createAgents(scene) {
     swimmers,
     decoys,
     crowd,
-    /** Anima apenas a espuma/bolhas (corpos permanecem estaticos). */
+    /** Anima espuma/bolhas e uma leve flutuacao dos corpos. */
     update(t) {
       for (const s of swimmers) {
         const foam = s.object.userData.foam;
         if (foam) animateFoam(foam, t + s.phase);
+        // Pequena flutuacao local (nao afeta a bbox do dataset).
+        if (s.human?.rig) {
+          s.human.rig.position.y = 0.11 + Math.sin(t * 2.2 + s.phase) * 0.018;
+        }
       }
     },
     /** Reposiciona nadadores aleatoriamente (usado pelo randomizer). */
     randomize() {
-      // Mantem um atleta por raia: cada indice recebe uma raia distinta.
-      swimmers.forEach((s, i) => {
-        const lane = i % LANES.count;
-        s.lane = lane;
-        s.baseX = (Math.random() - 0.5) * (POOL.width - 3);
+      const positions = sampleLaneLength(swimmers.length);
+      swimmers.forEach((s, index) => {
+        s.baseX = positions[index];
+        s.baseZ = laneCenterZ(s.lane);
         s.object.position.x = s.baseX;
-        s.object.position.z = laneZ(lane);
+        s.object.position.z = s.baseZ;
         s.object.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
       });
     }
