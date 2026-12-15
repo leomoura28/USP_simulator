@@ -1,23 +1,31 @@
-export const ORIGIN = { lon: -46.7300, lat: -23.5554 };
+// Conversao deterministica WGS84 (lon, lat) <-> plano local em metros.
+// A origem fixa esta documentada em src/config.js (ORIGIN).
+import { ORIGIN, METERS_PER_DEG_LAT, METERS_PER_DEG_LON_EQ } from '../config.js';
 
-export function latLonToXZ(lon, lat) {
-  const x = (lon - ORIGIN.lon) * 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
-  const z = -(lat - ORIGIN.lat) * 110750;
-  return { x, z };
+const COS_LAT = Math.cos((ORIGIN.lat * Math.PI) / 180);
+
+/**
+ * Converte lon/lat para metros locais.
+ * X cresce para leste, Z cresce para sul (convencao do Three.js com Y para cima).
+ * @returns {{x:number, y:number, z:number}}
+ */
+export function latLonToLocal(lon, lat) {
+  return {
+    x: (lon - ORIGIN.lon) * METERS_PER_DEG_LON_EQ * COS_LAT,
+    y: 0,
+    z: -(lat - ORIGIN.lat) * METERS_PER_DEG_LAT
+  };
 }
 
-export function ringToPoints(ring) {
-  if (!Array.isArray(ring) || ring.length === 0) return [];
-
-  const points = ring.map(([lon, lat]) => latLonToXZ(lon, lat));
-
-  if (points.length > 1) {
-    const first = points[0];
-    const last = points[points.length - 1];
-    if (Math.hypot(last.x - first.x, last.z - first.z) < 1e-7) {
-      points.pop();
-    }
-  }
-
-  return points;
+/** Inverso de latLonToLocal. */
+export function localToLatLon(x, z) {
+  return {
+    lon: ORIGIN.lon + x / (METERS_PER_DEG_LON_EQ * COS_LAT),
+    lat: ORIGIN.lat - z / METERS_PER_DEG_LAT
+  };
 }
+
+// Compatibilidade com o prototipo antigo.
+export const latLonToXZ = latLonToLocal;
+
+export { ORIGIN };

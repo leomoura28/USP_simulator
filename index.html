@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Poli Simulator</title>
+  <title>USP Simulator · Piscina do Pacaembu</title>
   <link rel="icon" href="data:,">
   <style>
     html,
@@ -21,6 +21,84 @@
       height: 100vh;
       outline: none;
     }
+
+    #camera-label {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: rgba(8, 12, 18, 0.72);
+      color: #fff;
+      font: 13px/1.3 system-ui, sans-serif;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    /* --- Loading --- */
+    #loader {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 50% 38%, #1b6f8a 0%, #0e1218 72%);
+      color: #eaf7fa;
+      font: 14px/1.4 system-ui, sans-serif;
+      transition: opacity 0.6s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    .loader-inner {
+      text-align: center;
+      transform: translateY(-10px);
+    }
+    .loader-ring {
+      width: 66px;
+      height: 66px;
+      margin: 0 auto 22px;
+      border-radius: 50%;
+      border: 4px solid rgba(255, 255, 255, 0.14);
+      border-top-color: #5fe0d0;
+      border-right-color: #7fd6ff;
+      animation: loader-spin 0.9s linear infinite;
+    }
+    .loader-title {
+      font-weight: 700;
+      font-size: 20px;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+    }
+    .loader-sub {
+      opacity: 0.7;
+      font-size: 13px;
+      margin-bottom: 18px;
+    }
+    .loader-waves {
+      display: flex;
+      gap: 5px;
+      justify-content: center;
+      height: 18px;
+    }
+    .loader-waves span {
+      width: 6px;
+      border-radius: 3px;
+      background: linear-gradient(#7fd6ff, #5fe0d0);
+      animation: loader-wave 1s ease-in-out infinite;
+    }
+    .loader-waves span:nth-child(2) { animation-delay: 0.1s; }
+    .loader-waves span:nth-child(3) { animation-delay: 0.2s; }
+    .loader-waves span:nth-child(4) { animation-delay: 0.3s; }
+    .loader-waves span:nth-child(5) { animation-delay: 0.4s; }
+    @keyframes loader-spin {
+      to { transform: rotate(360deg); }
+    }
+    @keyframes loader-wave {
+      0%, 100% { height: 6px; opacity: 0.5; }
+      50% { height: 18px; opacity: 1; }
+    }
   </style>
   <script type="importmap">
   {
@@ -33,6 +111,17 @@
 </head>
 <body>
   <canvas id="app-canvas"></canvas>
+  <div id="camera-label"></div>
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-ring"></div>
+      <div class="loader-title">Piscina do Pacaembu</div>
+      <div class="loader-sub">carregando gêmeo digital…</div>
+      <div class="loader-waves">
+        <span></span><span></span><span></span><span></span><span></span>
+      </div>
+    </div>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

@@ -1,21 +1,121 @@
-# Poli Simulator
+# USP Simulator — Piscina Olímpica do Pacaembu
 
-Protótipo visual em recomeço. Por enquanto, o projeto mantém o carro de rali e a iluminação de golden hour sobre uma cena simples, para servir de base ao próximo planejamento.
+Gêmeo digital 3D (WebGL / Three.js) da **Piscina Olímpica Mercado Livre** (Pacaembu),
+pensado como gerador de dataset sintético para treinar modelos YOLO de visão
+computacional.
 
-## Rodar localmente
+Layout implementado, fiel às dimensões reais (`ref/pacaembu_piscina.geojson`,
+`length=50`, `width=25`, `depth=2`, `swimming_lanes=10`):
 
-Na raiz do repositório, inicie um servidor estático:
+- tanque de **50 m (Z) × 25 m (X) × 2 m**;
+- **10 raias de 25 m no sentido da largura (X)**, empacotadas na **metade norte**
+  do comprimento (cobrem 25 dos 50 m), com blocos de partida e bandeiras de costas;
+- arquibancada em ferradura, guarita elevada (câmera `1`), prédio de serviço com
+  telão e ginásio de telhado em abóbada ao fundo, árvores, guarda-sóis e refletores.
 
-```powershell
-python -m http.server 8000
+## Executar
+
+Na raiz do projeto:
+
+```bash
+python3 serve.py
 ```
 
-Abra `http://localhost:8000`. O Three.js é carregado por CDN.
+Abra `http://localhost:8000`.
 
-## O que ficou
+No WSL, o servidor escuta nas interfaces da VM para permitir que o Windows encaminhe
+`localhost` corretamente. Fora do WSL, ele fica limitado à máquina local. Para mudar
+a porta:
 
-- `src/vehicles/rally_car.js`: modelo do carro.
-- `src/render/`: céu, tema e iluminação.
-- `data/`: dados geográficos preservados para consulta, mas não carregados pela cena atual.
+```bash
+python3 serve.py --port 8080
+```
 
-O protótipo anterior continua recuperável pelo histórico do Git.
+O servidor próprio responde em `/health` com HTTP 200. Isso evita o falso erro
+`404 /health` de servidores estáticos usados apenas para abrir arquivos.
+
+É preciso servir por HTTP; `file://` não funciona por causa dos módulos ES.
+
+## Controles
+
+| Tecla | Ação |
+|---|---|
+| `1` | Câmera da guarita (vista do dataset, ultra-wide ~0,5x, ~28° de inclinação) |
+| `2` | Vista panorâmica |
+| `3` | Close nos humanos (inspeção do modelo) |
+| `B` | Liga/desliga o overlay das bounding boxes YOLO |
+| `R` | Randomiza nadadores + jitter de câmera (domain randomization) |
+| `P` | Exporta o frame atual: PNG + `.txt` YOLO + `data.yaml` |
+
+## Estrutura
+
+```text
+src/
+  main.js                 # bootstrap: renderer, loop, teclas
+  config.js               # dimensões, raias, câmeras, dataset (fonte única de verdade)
+  world/coords.js         # WGS84 <-> plano local (origem fixa)
+  render/
+    theme.js              # paleta
+    sky.js                # céu procedural
+    lighting.js           # sol + hemisférica
+  scene/
+    index.js              # monta a cena
+    pool.js               # tanque + água (shader)
+    lanes.js              # cordas, flutuadores, blocos, bandeiras
+    grandstand.js         # arquibancada em ferradura (instanciada)
+    mezzanine.js          # mezanino sobre o predio norte (guarda-corpo + escada)
+    tower.js              # guarita
+    building.js           # prédio de serviço + telão + ginásio em abóbada
+    environment.js        # deck, chão, árvores, guarda-sóis, postes, cerca
+    cameras.js            # modos 1/2 + jitter de pan/tilt
+    util.js               # helpers (caixas, materiais, placas)
+  agents/
+    Human.js              # classe do corpo humano detalhado (rosto, mãos, pés, roupas)
+    swimmers.js           # nadadores (classe 0) + decoys (sem rótulo)
+    crowd.js              # multidão instanciada (mezanino, arquibancada, deck)
+  dataset/
+    yoloExporter.js       # projeção mundo->tela e bbox normalizada
+    randomizer.js         # domain randomization (esqueleto)
+    batchRunner.js        # export de frame e loop de lote (esqueleto)
+  debug/
+    bboxOverlay.js        # overlay 2D das caixas para auditoria
+```
+
+## Estado atual (esqueleto macro)
+
+Implementado:
+
+- geometria base calibrada e modularizada;
+- 10 raias transversais de 25 m cobrindo metade do tanque;
+- câmera da guarita + panorâmica, com jitter;
+- humanos procedurais detalhados (tronco, rosto com olhos/pupila/nariz/boca, mãos com dedos, pés com dedos, touca, óculos, maiô/sunga/camisa), em poses de pé e de nado;
+- mezanino do Pacaembu sobre o prédio norte (laje, pilares, guarda-corpo, escada);
+- arquibancada em ferradura ampliada, com parede de fundo e concreto amarelado;
+- multidão instanciada (~400 pessoas) no mezanino, arquibancada, deck e dentro d'água, com cores variadas;
+- guarda-sóis verdes no deck oeste, junto às raias e à câmera;
+- espuma e bolhas animadas atrás/acima dos nadadores de raia;
+- tela de loading animada, removida após o primeiro frame renderizado;
+- projeção YOLO real (AABB de mundo -> tela, clipping `[0,1]`);
+- overlay de bounding boxes e exportação PNG/TXT/YAML.
+
+Ainda pendente (ver `fases_do_projeto/`):
+
+- poses articuladas de nado (livre, peito, borboleta, costas);
+- esteira/espuma realista e turbidez variável;
+- loop de geração em lote headless (Puppeteer/Playwright) com split treino/val/teste;
+- validação automatizada do dataset (`scripts/validate_dataset.py`);
+- refinamento PBR (tiles, caustics, reflexos).
+
+## Sistema de coordenadas
+
+- metros, `Y` para cima; `X` = largura (25 m), `Z` = comprimento (50 m);
+- origem fixa registrada em `src/config.js` (`ORIGIN`), centroide do polígono real;
+- `src/world/coords.js` converte `lon/lat` ↔ `(x, z)`. Nunca hardcode posições
+  geográficas fora de `config.js`.
+
+## Referências
+
+- `ref/`: fotos e GeoJSON de origem.
+- `ref_reais/`: frames reais de evento (usar apenas como referência visual).
+- `path.md`: guia completo do gêmeo digital.
+- `fases_do_projeto/`: plano de implementação por fases.
