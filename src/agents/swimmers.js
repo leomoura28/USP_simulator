@@ -8,6 +8,13 @@ const wl = POOL.waterLevel;
 const laneCenterZ = (lane) => LANES.regionStartZ + LANES.width * (lane + 0.5);
 const rand = (a, b) => a + Math.random() * (b - a);
 
+function getWallApproach(swimmer) {
+  const headX = swimmer.heading * swimmer.baseX + 0.6;
+  const distanceToWall = LANES.length / 2 - headX;
+  const t = THREE.MathUtils.clamp((3.2 - distanceToWall) / 2.8, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
 function sampleLaneLength(count) {
   const usableLength = LANES.length - AGENTS.swimmerEndClearance * 2;
   const segmentLength = usableLength / count;
@@ -36,7 +43,7 @@ function getFoamTexture() {
 
 // ---------------------------------------------------------------------------
 // Espuma procedural: aneis, esteira/rastro branco na agua, manchas e bolhas.
-// Tudo animado no update; o corpo do nadador permanece estatico (sem ciclo).
+// No update, o corpo mergulha perto da cabeceira enquanto a espuma fica na superficie.
 // ---------------------------------------------------------------------------
 function createFoam(group) {
   const foam = new THREE.Group();
@@ -130,16 +137,28 @@ function createFoam(group) {
   return foam;
 }
 
-function animateFoam(foam, t) {
+function animateFoam(foam, t, edgeIntensity) {
+  foam.group.scale.set(
+    1 + edgeIntensity * 0.2,
+    1,
+    1 + edgeIntensity * 0.45
+  );
+
   if (foam.halo) {
     const pulse = 1 + 0.035 * Math.sin(t * 2.1);
     foam.halo.scale.set(pulse, 1 + 0.05 * Math.sin(t * 2.6), pulse);
-    foam.halo.material.opacity = 0.52 + 0.1 * Math.sin(t * 2.3);
+    foam.halo.material.opacity = Math.min(
+      0.92,
+      (0.52 + 0.1 * Math.sin(t * 2.3)) * (1 + edgeIntensity * 0.65)
+    );
     foam.halo.position.z = Math.sin(t * 1.2) * 0.025;
   }
 
   if (foam.wake) {
-    foam.wake.material.opacity = 0.58 + 0.12 * Math.sin(t * 2.0);
+    foam.wake.material.opacity = Math.min(
+      0.94,
+      (0.58 + 0.12 * Math.sin(t * 2.0)) * (1 + edgeIntensity * 0.6)
+    );
     foam.wake.scale.x = 1 + 0.025 * Math.sin(t * 1.7);
   }
 
@@ -148,7 +167,10 @@ function animateFoam(foam, t) {
     p.position.y = 0.004 + 0.004 * Math.sin(t * 2 + p.userData.phase);
     p.position.x = p.userData.baseX + Math.sin(t * 1.4 + p.userData.phase) * 0.05;
     p.position.z = p.userData.baseZ + Math.cos(t * 1.1 + p.userData.phase) * 0.035;
-    p.material.opacity = 0.24 + 0.16 * pulse;
+    p.material.opacity = Math.min(
+      0.82,
+      (0.24 + 0.16 * pulse) * (1 + edgeIntensity * 0.75)
+    );
   }
 
   for (const b of foam.bubbles) {
@@ -156,8 +178,8 @@ function animateFoam(foam, t) {
     b.position.y = 0.02 + p * 0.38;
     b.position.x = b.userData.baseX + Math.sin(t * 3 + b.userData.phase * 6) * 0.035;
     b.position.z = b.userData.baseZ + Math.cos(t * 2.5 + b.userData.phase * 5) * 0.035;
-    b.material.opacity = 0.62 * (1 - p);
-    b.scale.setScalar(b.userData.size * (0.7 + p * 0.8));
+    b.material.opacity = Math.min(0.92, 0.62 * (1 - p) * (1 + edgeIntensity * 0.65));
+    b.scale.setScalar(b.userData.size * (0.7 + p * 0.8) * (1 + edgeIntensity * 0.25));
   }
 }
 
@@ -214,7 +236,8 @@ export function createAgents(scene) {
     const human = makeSwimmer();
     human.group.position.set(x, wl, z);
     // Corpo ao longo de X; cabeca aponta para uma das duas cabeceiras.
-    human.group.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
+    const heading = Math.random() < 0.5 ? 1 : -1;
+    human.group.rotation.y = heading > 0 ? 0 : Math.PI;
     group.add(human.group);
 
     swimmers.push({
@@ -223,6 +246,7 @@ export function createAgents(scene) {
       object: human.group,
       human,
       lane,
+      heading,
       radius: 0.9,
       height: 0.5,
       halfExtents: human.halfExtents,
@@ -300,10 +324,12 @@ export function createAgents(scene) {
     update(t) {
       for (const s of swimmers) {
         const foam = s.object.userData.foam;
-        if (foam) animateFoam(foam, t + s.phase);
-        // Pequena flutuacao local (nao afeta a bbox do dataset).
+        const edgeIntensity = getWallApproach(s);
+        if (foam) animateFoam(foam, t + s.phase, edgeIntensity);
+        // Ao chegar na cabeceira, o corpo mergulha enquanto a espuma fica na superficie.
         if (s.human?.rig) {
-          s.human.rig.position.y = 0.11 + Math.sin(t * 2.2 + s.phase) * 0.018;
+          const bob = Math.sin(t * 2.2 + s.phase) * 0.018;
+          s.human.rig.position.y = 0.11 - edgeIntensity * 0.58 + bob * (1 - edgeIntensity);
         }
       }
     },
@@ -315,7 +341,8 @@ export function createAgents(scene) {
         s.baseZ = laneCenterZ(s.lane);
         s.object.position.x = s.baseX;
         s.object.position.z = s.baseZ;
-        s.object.rotation.y = Math.random() < 0.5 ? 0 : Math.PI;
+        s.heading = Math.random() < 0.5 ? 1 : -1;
+        s.object.rotation.y = s.heading > 0 ? 0 : Math.PI;
       });
     }
   };
