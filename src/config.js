@@ -96,7 +96,7 @@ export const CAMERAS = {
   guarita: {
     name: 'Vista da guarita',
     fov: 60,                        // grande angular, mas menos distorcida
-    position: [-24.0, 8.6, 1.2],    // mais perto e mais baixa, como a foto real
+    position: [-24.0, 9.6, 1.2],    // mais perto e ligeiramente elevada, como a foto real
     target: [-1.5, -2.8, -7.0],     // enquadra o tanque e aproxima a borda inferior
     jitterPanDeg: 2.0,
     jitterTiltDeg: 2.0
