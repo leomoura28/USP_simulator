@@ -67,7 +67,7 @@ src/
     tower.js              # guarita
     building.js           # prédio de serviço + telão + ginásio em abóbada
     environment.js        # deck, chão, árvores, guarda-sóis, postes, cerca
-    cameras.js            # modos 1/2 + jitter de pan/tilt
+    cameras.js            # modos 1/2/3 + jitter de pan/tilt
     util.js               # helpers (caixas, materiais, placas)
   agents/
     Human.js              # classe do corpo humano detalhado (rosto, mãos, pés, roupas)
@@ -91,7 +91,7 @@ Implementado:
 - humanos procedurais detalhados (tronco, rosto com olhos/pupila/nariz/boca, mãos com dedos, pés com dedos, touca, óculos, maiô/sunga/camisa), em poses de pé e de nado;
 - mezanino do Pacaembu sobre o prédio norte (laje, pilares, guarda-corpo, escada);
 - arquibancada em ferradura ampliada, com parede de fundo e concreto amarelado;
-- multidão instanciada (~400 pessoas) no mezanino, arquibancada, deck e dentro d'água, com cores variadas;
+- multidão instanciada (~380 pessoas) no mezanino, arquibancada e deck, com cores variadas;
 - guarda-sóis verdes no deck oeste, junto às raias e à câmera;
 - espuma e bolhas animadas atrás/acima dos nadadores de raia;
 - tela de loading animada, removida após o primeiro frame renderizado;
@@ -113,8 +113,11 @@ Ainda pendente (ver `fases_do_projeto/`):
 - `src/world/coords.js` converte `lon/lat` ↔ `(x, z)`. Nunca hardcode posições
   geográficas fora de `config.js`.
 
-## Referências
+## Documentação
 
+- [`docs/FUNCIONALIDADES.md`](./docs/FUNCIONALIDADES.md): inventário detalhado
+  das features implementadas (cenário, humanos, multidão, água, câmeras, YOLO,
+  configuração e limitações).
 - `ref/`: fotos e GeoJSON de origem.
 - `ref_reais/`: frames reais de evento (usar apenas como referência visual).
 - `path.md`: guia completo do gêmeo digital.

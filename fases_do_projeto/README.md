@@ -11,10 +11,12 @@ passarem.
   guarita, predio de servico/telao e ginasio em abobada.
 - **10 raias de 25 m no sentido da largura (X)**, cobrindo a metade norte do
   comprimento (25 dos 50 m), com blocos de partida e bandeiras de costas.
-- Cameras `1` (guarita, ~50 mm, ~28 graus) e `2` (panoramica) com jitter.
-- Nadadores e decoys simples (corpos estaticos) e projecao YOLO funcional.
+- Cameras `1` (guarita, ultra-wide ~0,5x), `2` (panoramica) e `3` (close) com jitter.
+- Humanos procedurais detalhados, 1 nadador por raia, decoys e multidao instanciada.
+- Espuma/bolhas animadas e tela de loading.
+- Mezanino e arquibancada ampliada com parede de fundo.
 - Overlay de bounding boxes (`B`) e exportacao PNG/TXT/YAML (`P`).
-- Pendencias: poses articuladas, espuma/turbidez, lote headless, split e
+- Pendencias: animacao de bracadas, turbidez/caustics, lote headless, split e
   validacao automatizada do dataset.
 
 ## Resumo das fases
@@ -59,8 +61,9 @@ passarem.
 
 ### Camera
 
-- Tecla `1`: camera da guarita.
+- Tecla `1`: camera da guarita (ultra-wide ~0,5x).
 - Tecla `2`: vista panorâmica.
+- Tecla `3`: close para inspecao dos humanos.
 - FOV e inclinacao devem ser configurados em graus ou milimetros equivalentes,
   registrados em um unico modulo, e usados pelo exportador YOLO.
 
