@@ -95,9 +95,9 @@ export const MEZZANINE = {
 export const CAMERAS = {
   guarita: {
     name: 'Vista da guarita',
-    fov: 60,                        // grande angular, mas menos distorcida
-    position: [-24.0, 9.6, 1.2],    // mais perto e ligeiramente elevada, como a foto real
-    target: [-1.5, -2.8, -7.0],     // enquadra o tanque e aproxima a borda inferior
+    fov: 45,                        // grande angular, mas menos distorcida
+    position: [-24.0, 12.6, -3.2],    // mais perto e ligeiramente elevada, como a foto real
+    target: [-1.5, -1.8, -10.5],     // enquadra o tanque e aproxima a borda inferior
     jitterPanDeg: 2.0,
     jitterTiltDeg: 2.0
   },
@@ -137,5 +137,5 @@ export const AGENTS = {
   // a piscina, como nas fotos reais. Nadadores recebem um reforco para a
   // silhueta ficar legivel a distancia.
   humanScale: 0.9,
-  swimmerScale: 1.15
+  swimmerScale: 0.8
 };
