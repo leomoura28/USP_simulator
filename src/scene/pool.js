@@ -110,8 +110,7 @@ export function createPool(scene) {
     uShallow: { value: new THREE.Color(THEME.WATER_SHALLOW) },
     uDeep: { value: new THREE.Color(THEME.WATER_DEEP) },
     uSunDir: { value: new THREE.Vector3(-0.65, 0.55, 0.52).normalize() },
-    uCamPos: { value: new THREE.Vector3() },
-    uWaterBlur: { value: 0 }
+    uCamPos: { value: new THREE.Vector3() }
   };
   const waterMat = new THREE.ShaderMaterial({
     uniforms: waterUniforms,
@@ -141,7 +140,6 @@ export function createPool(scene) {
       uniform vec3 uDeep;
       uniform vec3 uSunDir;
       uniform vec3 uCamPos;
-      uniform float uWaterBlur;
       varying vec3 vWorldPos;
 
       float hash(vec2 p) {
@@ -163,56 +161,42 @@ export function createPool(scene) {
       void main() {
         vec2 p = vWorldPos.xz;
         vec3 V = normalize(uCamPos - vWorldPos);
-        // 0 = agua nítida, 1 = agua bastante suavizada (aprox. blur de câmera).
-        float blur = clamp(uWaterBlur / 10.0, 0.0, 1.0);
-        // Atenua as frequências altas das ondas para simular desfoque real.
-        float detail = 1.0 - blur * 0.85;
 
         float r1 = sin(p.x * 1.9 + uTime * 1.25 + sin(p.y * 0.6)) * 0.5 + 0.5;
         float r2 = sin(p.y * 2.4 - uTime * 1.05 + p.x * 0.42) * 0.5 + 0.5;
         float r3 = sin((p.x + p.y) * 4.2 + uTime * 1.9) * 0.5 + 0.5;
-        float sharpRipple = r1 * 0.42 + r2 * 0.38 + r3 * 0.20;
-        float ripple = mix(sharpRipple, 0.5, blur * 0.7);
-        vec3 col = mix(uDeep, uShallow, 0.64 + ripple * 0.16 * detail);
+        float ripple = r1 * 0.42 + r2 * 0.38 + r3 * 0.20;
+        vec3 col = mix(uDeep, uShallow, 0.64 + ripple * 0.16);
 
         // Reflexo do ceu nublado + fresnel.
         float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
         col = mix(col, vec3(0.72, 0.92, 0.93), fres * 0.30);
 
-        // Normal analitica (ondas + ripples finos), com detalhe reduzido pelo blur.
+        // Normal analitica (ondas + ripples finos).
         float e = 0.08;
         float h0 = wave(p, uTime);
         float hx = wave(p + vec2(e, 0.0), uTime);
         float hz = wave(p + vec2(0.0, e), uTime);
         vec3 N = normalize(vec3((h0 - hx) / e, 1.0, (h0 - hz) / e));
-        N.x += sin(p.x * 6.1 + p.y * 2.3 + uTime * 2.4) * 0.08 * detail;
-        N.z += cos(p.y * 5.7 - p.x * 1.6 - uTime * 2.0) * 0.08 * detail;
-        N = normalize(mix(N, vec3(0.0, 1.0, 0.0), blur * 0.75));
+        N.x += sin(p.x * 6.1 + p.y * 2.3 + uTime * 2.4) * 0.08;
+        N.z += cos(p.y * 5.7 - p.x * 1.6 - uTime * 2.0) * 0.08;
+        N = normalize(N);
 
-        // Com blur, o brilho especular fica mais largo e fraco (menos "sharp").
         vec3 H = normalize(uSunDir + V);
-        float shininess = mix(42.0, 5.0, blur);
-        float spec = pow(max(dot(N, H), 0.0), shininess);
-        col += vec3(1.0, 0.98, 0.92) * spec * mix(0.55, 0.18, blur);
+        float spec = pow(max(dot(N, H), 0.0), 42.0);
+        col += vec3(1.0, 0.98, 0.92) * spec * 0.55;
 
         // Espuma sutil nas cristas, com variacao de ruido.
         float foamNoise = noise(p * 2.7 + uTime * 0.12) * 0.6
                         + noise(p * 5.9 - uTime * 0.09) * 0.4;
-        float foam = smoothstep(0.74, 0.96, ripple * 0.55 + foamNoise * 0.45 * detail);
+        float foam = smoothstep(0.74, 0.96, ripple * 0.55 + foamNoise * 0.45);
         foam *= smoothstep(0.0, 0.5, fres + 0.25);
-        col = mix(col, vec3(0.93, 0.98, 0.98), foam * mix(0.22, 0.08, blur));
-
-        // Suavizacao final: aproxima a cor de uma media de agua/ceu, apagando
-        // micro-contraste de ondas quando o desfoque da agua esta alto.
-        vec3 softCol = mix(uDeep, uShallow, 0.68);
-        softCol = mix(softCol, vec3(0.72, 0.92, 0.93), 0.18);
-        col = mix(col, softCol, blur * 0.45);
+        col = mix(col, vec3(0.93, 0.98, 0.98), foam * 0.22);
 
         // Agua translucida: o fundo e as marcas do tanque aparecem com
         // clareza quando vistos de cima, e o reflexo do ceu assume a
         // distancia (fresnel).
         float alpha = mix(0.52, 0.70, fres);
-        alpha = mix(alpha, 0.72, blur * 0.35);
         alpha = mix(alpha, 0.90, foam * 0.7);
 
         gl_FragColor = vec4(col, alpha);
