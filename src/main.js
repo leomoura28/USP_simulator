@@ -1,8 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { THEME } from './render/theme.js';
 import { createSky } from './render/sky.js';
 import { createLighting } from './render/lighting.js';
@@ -65,30 +61,45 @@ const cameraController = createCameraController(camera, (name, index) => {
 // baixa resolucao interna com upscale suave, ruido de sensor, compressao em
 // blocos, aberracao cromatica, leve perda de foco e vinheta.
 // ---------------------------------------------------------------------------
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(new OutputPass());
-const cameraQualityPass = new ShaderPass({
-  uniforms: {
-    tDiffuse: { value: null },
-    uTime: { value: 0 },
-    uResolution: { value: new THREE.Vector2(1, 1) },
-    uNoise: { value: 0 },
-    uBlock: { value: 1 },
-    uBlockMix: { value: 0 },
-    uLevels: { value: 64 },
-    uAberration: { value: 0 },
-    uVignette: { value: 0 },
-    uSoftness: { value: 0 }
-  },
+// Renderiza a cena num render target de baixa resolucao (em espaco linear)
+// e depois um quad fullscreen aplica a degradacao + ACES + sRGB, reproduzindo
+// exatamente o pipeline de cor do render direto original.
+const lowResTarget = new THREE.WebGLRenderTarget(1, 1, {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.LinearFilter,
+  magFilter: THREE.LinearFilter
+});
+
+const postUniforms = {
+  tDiffuse: { value: lowResTarget.texture },
+  toneMappingExposure: { value: renderer.toneMappingExposure },
+  uTime: { value: 0 },
+  uResolution: { value: new THREE.Vector2(1, 1) },
+  uNoise: { value: 0 },
+  uBlock: { value: 1 },
+  uBlockMix: { value: 0 },
+  uLevels: { value: 64 },
+  uAberration: { value: 0 },
+  uVignette: { value: 0 },
+  uSoftness: { value: 0 }
+};
+
+const postMaterial = new THREE.ShaderMaterial({
+  uniforms: postUniforms,
+  depthTest: false,
+  depthWrite: false,
+  toneMapped: false,
   vertexShader: `
     varying vec2 vUv;
     void main() {
       vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      gl_Position = vec4(position.xy, 0.0, 1.0);
     }
   `,
   fragmentShader: `
+    #include <tonemapping_pars_fragment>
+    #include <colorspace_pars_fragment>
+
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform vec2 uResolution;
@@ -130,7 +141,6 @@ const cameraQualityPass = new ShaderPass({
       // Compressao com blocos: aproxima a cor da celula pela media do bloco.
       if (uBlockMix > 0.001) {
         vec2 blockPx = floor(gl_FragCoord.xy / uBlock) * uBlock;
-        vec2 halfBlock = vec2(uBlock * 0.5);
         vec3 blockCol = (
           texture2D(tDiffuse, (blockPx + vec2(0.25) * uBlock) / uResolution).rgb +
           texture2D(tDiffuse, (blockPx + vec2(0.75, 0.25) * uBlock) / uResolution).rgb +
@@ -142,7 +152,11 @@ const cameraQualityPass = new ShaderPass({
         col = mix(col, blockCol, uBlockMix * (0.35 + 0.65 * edge));
       }
 
-      // Quantizacao de cor (baixo bitrate / poucos niveis).
+      // Tone mapping + conversao para sRGB iguais ao render direto do three.
+      col = ACESFilmicToneMapping(col);
+      col = sRGBTransferOETF(vec4(col, 1.0)).rgb;
+
+      // Quantizacao de cor em sRGB (baixo bitrate / poucos niveis).
       col = floor(col * uLevels + 0.5) / uLevels;
 
       // Ruido de sensor temporal (grao + um pouco de ruido cromatico).
@@ -160,11 +174,13 @@ const cameraQualityPass = new ShaderPass({
     }
   `
 });
-composer.addPass(cameraQualityPass);
+
+const postScene = new THREE.Scene();
+const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMaterial));
 
 const qualityInput = document.getElementById('camera-quality');
 const qualityValue = document.getElementById('quality-value');
-const bufferSize = new THREE.Vector2();
 
 function applyCameraQuality(quality) {
   const q = Math.min(
@@ -179,12 +195,13 @@ function applyCameraQuality(quality) {
   const pixelRatio = basePixelRatio * resFactor;
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
-  composer.setPixelRatio(pixelRatio);
-  composer.setSize(window.innerWidth, window.innerHeight);
-  renderer.getDrawingBufferSize(bufferSize);
 
-  const u = cameraQualityPass.uniforms;
-  u.uResolution.value.copy(bufferSize);
+  const bufferW = Math.max(1, Math.floor(window.innerWidth * pixelRatio));
+  const bufferH = Math.max(1, Math.floor(window.innerHeight * pixelRatio));
+  lowResTarget.setSize(bufferW, bufferH);
+
+  const u = postUniforms;
+  u.uResolution.value.set(bufferW, bufferH);
   u.uNoise.value = d * 0.16;
   u.uBlock.value = Math.max(1, Math.round(1 + d * 5));
   u.uBlockMix.value = d * 0.65;
@@ -194,6 +211,14 @@ function applyCameraQuality(quality) {
   u.uSoftness.value = 0.15 + d * 1.6;
 
   qualityValue.textContent = `${q}/${CAMERA_QUALITY.max}`;
+}
+
+function renderWithQuality(time = 0) {
+  renderer.setRenderTarget(lowResTarget);
+  renderer.render(scene, camera);
+  renderer.setRenderTarget(null);
+  postUniforms.uTime.value = time;
+  renderer.render(postScene, postCamera);
 }
 
 qualityInput.min = String(CAMERA_QUALITY.min);
@@ -242,7 +267,7 @@ window.addEventListener('keydown', (event) => {
         camera,
         agents: world.agents,
         prefix: `frame-${Date.now()}`,
-        render: () => composer.render()
+        render: () => renderWithQuality(clock.getElapsedTime())
       });
       break;
   }
@@ -277,8 +302,7 @@ function animate() {
   world.pool.update(t, camera);
   world.agents.update(t);
 
-  cameraQualityPass.uniforms.uTime.value = t;
-  composer.render();
+  renderWithQuality(t);
 
   if (firstFrame) {
     firstFrame = false;
