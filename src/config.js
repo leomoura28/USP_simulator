@@ -54,8 +54,19 @@ export const LANES = {
   count: 10,
   width: 2.5,          // 10 x 2.5 = 25 m, distribuidos ao longo de Z
   length: 25,          // cada raia ocupa a largura da piscina (eixo X)
-  regionStartZ: -25,    // metade norte da piscina: Z [-25, 0]
-  blockEndSign: 1       // blocos na cabeceira leste (+X)
+  regionStartZ: -25    // metade norte da piscina: Z [-25, 0]
+};
+
+// Blocos de partida reais: fileira na cabeceira norte, virada para o eixo
+// longitudinal (50 m) e apoiada num plinto de concreto de 30 cm, como nas fotos.
+export const START_BLOCKS = {
+  endZ: -POOL.length / 2, // cabeceira norte, junto ao predio
+  plinthHeight: 0.3,
+  plinthDepth: 1.1,
+  plinthWidth: POOL.width + 2 * (POOL.wallThickness + POOL.coping),
+  bodyWidth: 0.6,
+  bodyHeight: 0.5,
+  bodyDepth: 0.72
 };
 
 export const DECK = {

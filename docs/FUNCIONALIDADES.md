@@ -14,6 +14,11 @@ documento é a referência detalhada das features.
   piso e borda (*coping*).
 - **10 raias de 25 m** no sentido da largura (X), posicionadas na metade norte
   do tanque (Z ∈ [-25, 0]), conforme a referência visual.
+- **Pintura do piso conforme a piscina real de 50 m**: linhas sólidas no eixo
+  longitudinal (Z), números de raia nas cabeceiras e guias tracejadas no eixo
+  transversal (X), nas posições das raias de 25 m do projeto.
+- **Blocos de partida** na cabeceira norte, virados para o eixo dos 50 m, sobre
+  um **plinto de concreto de 30 cm** como nas fotos.
 - Cordas de raia com **flutuadores coloridos**, blocos de partida numerados e
   **bandeiras de costas**.
 - **Arquibancada em ferradura** instanciada, com arco ampliado (`-42°…222°`),
@@ -34,9 +39,10 @@ documento é a referência detalhada das features.
 - **Água translúcida** (alpha ≈ 0,52 a 0,70 conforme o ângulo de visão): piso,
   raias e nadadores submersos continuam legíveis mesmo a distância.
 - Cor turquesa clara, calibrada para lembrar a referência real.
-- **Marcas do tanque visíveis através da água**: linhas de raia de 0,25 m no
-  piso (interrompidas 2 m antes de cada cabeceira, com marcas em T), números
-  de raia pintados no fundo e faixas escuras subindo pelas paredes.
+- **Marcas do tanque visíveis através da água**: linhas sólidas de 0,25 m no
+  eixo dos 50 m (interrompidas 2 m antes das cabeceiras, com marcas em T),
+  guias tracejadas no eixo dos 25 m, números de raia pintados no fundo e
+  faixas escuras subindo pelas cabeceiras.
 - **Espuma animada** nos nadadores: halo irregular, rastro branco e respingos
   junto ao corpo, além de bolhas que sobem, balançam e somem.
 - A animação roda em `agents.update(t)`; os corpos permanecem estáticos (sem

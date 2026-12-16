@@ -1,9 +1,15 @@
 import * as THREE from 'three';
-import { POOL, LANES } from '../config.js';
+import { POOL, LANES, START_BLOCKS } from '../config.js';
 import { addBox, addFacingLabel, mat } from './util.js';
 
 const hw = POOL.width / 2;
+const hl = POOL.length / 2;
 const lanePalette = [0x2c74a5, 0x438760, 0xdec44b];
+
+// Borda externa do coping na cabeceira norte (fim do deck do tanque).
+const deckEdgeZ = -(hl + POOL.wallThickness + POOL.coping);
+const plinthZ = deckEdgeZ - START_BLOCKS.plinthDepth / 2;
+const blockZ = deckEdgeZ - START_BLOCKS.bodyDepth / 2 + 0.01;
 
 /** Corda de raia com 25 m no eixo X e flutuadores coloridos. */
 function createRope(z, ropeIndex) {
@@ -47,21 +53,36 @@ function createRope(z, ropeIndex) {
   return group;
 }
 
-/** Bloco de partida na cabeceira leste, alinhado com a raia. */
-function createBlock(i, z) {
+/** Bloco de partida na cabeceira norte, virado para o eixo dos 50 m. */
+function createBlock(i, x) {
   const group = new THREE.Group();
-  const x = LANES.blockEndSign * (hw + 0.65);
+  const baseY = START_BLOCKS.plinthHeight;
   const body = mat(0x2b4a63, { roughness: 0.55 });
   const top = mat(0xf0f0ea, { roughness: 0.5 });
 
-  addBox(group, [0.55, 0.5, 0.72], [x, 0.25, z], body);
-  // Topo inclinado (bloco de partida)
-  const wedge = addBox(group, [0.55, 0.12, 0.72], [x, 0.56, z], top);
+  addBox(
+    group,
+    [START_BLOCKS.bodyWidth, START_BLOCKS.bodyHeight, START_BLOCKS.bodyDepth],
+    [x, baseY + START_BLOCKS.bodyHeight / 2, blockZ],
+    body
+  );
+  // Topo inclinado (bloco de partida), caindo para o lado do tanque (+Z).
+  const wedge = addBox(
+    group,
+    [START_BLOCKS.bodyWidth, 0.12, START_BLOCKS.bodyDepth],
+    [x, baseY + START_BLOCKS.bodyHeight + 0.06, blockZ],
+    top
+  );
   wedge.rotation.x = -0.18;
 
-  // Numero voltado para a raia, no lado interno do bloco.
-  const labelX = x - LANES.blockEndSign * 0.29;
-  addFacingLabel(group, String(i + 1), [labelX, 0.3, z], [0.42, 0.3]);
+  // Numero voltado para o tanque, no lado de dentro do bloco.
+  addFacingLabel(
+    group,
+    String(i + 1),
+    [x, baseY + 0.3, blockZ + START_BLOCKS.bodyDepth / 2 + 0.005],
+    [0.42, 0.3],
+    0
+  );
   return group;
 }
 
@@ -106,10 +127,18 @@ export function createLanes(scene) {
     group.add(createRope(z, j));
   }
 
-  // Blocos de partida no lado +X
+  // Plinto de concreto de 30 cm na cabeceira norte, como nas fotos reais.
+  addBox(
+    group,
+    [START_BLOCKS.plinthWidth, START_BLOCKS.plinthHeight, START_BLOCKS.plinthDepth],
+    [0, START_BLOCKS.plinthHeight / 2, plinthZ],
+    mat(0xd9d3c5, { roughness: 0.92 })
+  );
+
+  // Fileira de blocos virada para o eixo dos 50 m, um por raia.
   for (let i = 0; i < LANES.count; i++) {
-    const z = LANES.regionStartZ + LANES.width * (i + 0.5);
-    group.add(createBlock(i, z));
+    const x = -hw + LANES.width * (i + 0.5);
+    group.add(createBlock(i, x));
   }
 
   group.add(createBackstrokeFlags());

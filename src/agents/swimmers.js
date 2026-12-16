@@ -278,7 +278,7 @@ export function createAgents(scene) {
     standingSpots.push({ x: rand(13.8, 19), z: rand(-22, 24), rot: -Math.PI / 2 });
   }
   for (let i = 0; i < northStanding; i++) {
-    standingSpots.push({ x: rand(-16, 16), z: rand(-30, -26.8), rot: 0 });
+    standingSpots.push({ x: rand(-16, 16), z: rand(-30.2, -27.2), rot: 0 });
   }
 
   for (const spot of standingSpots) {

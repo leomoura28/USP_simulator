@@ -38,31 +38,33 @@ export function createPool(scene) {
   addBox(group, [POOL.width + t * 2, 0.1, cw], [0, 0.02, -(hl + t + cw / 2)], copingMat);
   addBox(group, [POOL.width + t * 2, 0.1, cw], [0, 0.02, hl + t + cw / 2], copingMat);
 
-  // Guias de fundo: 10 linhas de 25 m apenas na metade norte do tanque.
-  // Linhas com a largura oficial (0,25 m) e interrompidas 2 m antes de cada
-  // cabeceira (marca em T), como em piscina olímpica. Assim elas continuam
-  // legiveis atraves da agua, mesmo a distancia.
+  // Pinturas do piso como na piscina real de 50 m: linhas solidas no eixo
+  // longitudinal (Z) e guias tracejadas no eixo transversal (X), onde o
+  // projeto mantem as raias de 25 m.
   const laneLineW = 0.25;
   const lineInset = 2; // distancia da cabeceira ate a marca em T
-  const lineHalf = LANES.length / 2 - lineInset;
+  const lineHalf = hl - lineInset;
+  const laneX = (lane) => -hw + LANES.width * (lane + 0.5);
+  const laneZ = (lane) => LANES.regionStartZ + LANES.width * (lane + 0.5);
+
   for (let i = 0; i < LANES.count; i++) {
-    const z = LANES.regionStartZ + LANES.width * (i + 0.5);
-    addBox(group, [lineHalf * 2, 0.02, laneLineW], [0, -d + 0.03, z], lineMat);
+    const x = laneX(i);
+    addBox(group, [laneLineW, 0.02, lineHalf * 2], [x, -d + 0.03, 0], lineMat);
 
     // Marcas em T a 2 m de cada cabeceira.
-    for (const x of [-lineHalf, lineHalf]) {
-      addBox(group, [laneLineW, 0.02, 0.7], [x, -d + 0.03, z], lineMat);
+    for (const z of [-lineHalf, lineHalf]) {
+      addBox(group, [0.7, 0.02, laneLineW], [x, -d + 0.03, z], lineMat);
     }
 
-    // Numeros de raia pintados no fundo, no espaco livre junto as cabeceiras.
+    // Numeros de raia pintados no fundo junto as cabeceiras dos 50 m.
     const numMat = new THREE.MeshBasicMaterial({
       map: makeLaneNumberTexture(String(i + 1)),
       transparent: true,
       depthWrite: false
     });
-    for (const [x, rotZ] of [
-      [-(lineHalf + 0.9), -Math.PI / 2],
-      [lineHalf + 0.9, Math.PI / 2]
+    for (const [z, rotZ] of [
+      [-(lineHalf + 0.9), 0],
+      [lineHalf + 0.9, Math.PI]
     ]) {
       const num = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), numMat);
       num.rotation.x = -Math.PI / 2;
@@ -72,16 +74,29 @@ export function createPool(scene) {
     }
   }
 
-  // Marcas nas paredes: as linhas de raia sobem pela parede ate a linha d'agua.
-  // Ficam 1,5 cm para dentro do tanque para nao brigarem com o azulejo (z-fighting).
+  // Guias tracejadas no eixo X, nas posicoes das raias de 25 m do projeto.
+  const dashLen = 1.5;
+  const dashGap = 1.0;
+  const dashCount = Math.floor((POOL.width - 1) / (dashLen + dashGap)); // 9
+  const dashSpan = dashCount * dashLen + (dashCount - 1) * dashGap;
+  for (let i = 0; i < LANES.count; i++) {
+    const z = laneZ(i);
+    for (let k = 0; k < dashCount; k++) {
+      const x = -dashSpan / 2 + dashLen / 2 + k * (dashLen + dashGap);
+      addBox(group, [dashLen, 0.02, laneLineW], [x, -d + 0.03, z], lineMat);
+    }
+  }
+
+  // Marcas nas paredes: as linhas de raia sobem pelas cabeceiras ate a linha
+  // d'agua. Ficam 1,5 cm para dentro do tanque para nao brigarem com o azulejo.
   const wallMarkH = d - 0.28;
   for (let i = 0; i < LANES.count; i++) {
-    const z = LANES.regionStartZ + LANES.width * (i + 0.5);
-    for (const sx of [-1, 1]) {
+    const x = laneX(i);
+    for (const sz of [-1, 1]) {
       addBox(
         group,
-        [0.03, wallMarkH, laneLineW],
-        [sx * (hw - 0.015), -d + wallMarkH / 2, z],
+        [laneLineW, wallMarkH, 0.03],
+        [x, -d + wallMarkH / 2, sz * (hl - 0.015)],
         lineMat
       );
     }

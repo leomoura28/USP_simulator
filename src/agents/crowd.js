@@ -68,7 +68,7 @@ export function createCrowd(scene) {
       deckSpots.push({ x: rand(-18, 18), z: rand(26.8, 32), rot: Math.PI });
     } else {
       // norte (entre piscina e mezanino, fora da agua)
-      deckSpots.push({ x: rand(-18, 18), z: rand(-30, -26.6), rot: 0 });
+      deckSpots.push({ x: rand(-18, 18), z: rand(-30.3, -27.2), rot: 0 });
     }
   }
   for (const d of deckSpots) spots.push({ ...d, y: 0, kind: 'deck', sit: false });
