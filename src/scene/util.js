@@ -218,6 +218,29 @@ export function makeTileTexture({
   return tex;
 }
 
+/**
+ * Numero de raia pintado no fundo do tanque: digitos escuros sobre fundo
+ * transparente, para sobrepor ao piso sem caixa visivel.
+ */
+export function makeLaneNumberTexture(text, { color = '#07424e' } = {}) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+  ctx.font = 'bold 196px system-ui, sans-serif';
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(text), size / 2, size / 2 + 4);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 /** Telao/placar discreto, sem texto gigante cortado. */
 export function makeScoreboardTexture() {
   const canvas = document.createElement('canvas');

@@ -4,11 +4,24 @@ import { THEME } from '../render/theme.js';
 import { addBox, mat, makeConcreteTexture } from './util.js';
 
 function createGround(group) {
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(320, 64),
-    mat(0x838b6b, { roughness: 1.0 })
-  );
-  ground.rotation.x = -Math.PI / 2;
+  // Chao com vazio no tanque: sem o furo, o plano de terreno (y = -0.32)
+  // encobre o fundo e as marcas da piscina vistos atraves da agua.
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, 320, 0, Math.PI * 2, false);
+
+  const holeX = POOL.width / 2 + POOL.wallThickness - 0.05;
+  const holeZ = POOL.length / 2 + POOL.wallThickness - 0.05;
+  const hole = new THREE.Path();
+  hole.moveTo(-holeX, -holeZ);
+  hole.lineTo(holeX, -holeZ);
+  hole.lineTo(holeX, holeZ);
+  hole.lineTo(-holeX, holeZ);
+  hole.closePath();
+  shape.holes.push(hole);
+
+  const groundGeo = new THREE.ShapeGeometry(shape, 64);
+  groundGeo.rotateX(-Math.PI / 2);
+  const ground = new THREE.Mesh(groundGeo, mat(0x838b6b, { roughness: 1.0 }));
   ground.position.y = -0.32;
   ground.receiveShadow = true;
   group.add(ground);

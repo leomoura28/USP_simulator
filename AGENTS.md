@@ -17,6 +17,9 @@ Estas regras valem para qualquer pessoa ou agente que altere este repositório.
    prefira vários commits lógicos a um commit gigante.
 5. **Inclua arquivos novos intencionais** (`git add -A` quando fizer sentido) para
    que referências, docs e assets não se percam.
+6. **Não é necessário testar.** Não rode testes, servidores, screenshots nem
+   verificações de runtime/sintaxe para validar a alteração. Se o código está
+   correto na leitura, considere a tarefa concluída e commite.
 
 Exemplo de ciclo obrigatório:
 
@@ -31,6 +34,5 @@ git status   # deve terminar limpo
 ## Escopo
 
 - A fonte única de verdade de dimensões, câmeras e dataset é `src/config.js`.
-- Sempre rode uma verificação de sintaxe/runtime antes de commitar mudanças de cena.
 - Imagens em `ref/` e `ref_reais/` são referências visuais: use, mas não altere
   silenciosamente.

@@ -31,5 +31,5 @@ export const THEME = {
   FOLIAGE_LIGHT: 0x5d8a4a,
 
   LANE_ROPE: [0xd94b3f, 0x1f5fa8, 0xf2c744],
-  LANE_LINE: 0x123f6b
+  LANE_LINE: 0x0b4b55
 };

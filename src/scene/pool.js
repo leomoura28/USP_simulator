@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { POOL, LANES } from '../config.js';
 import { THEME } from '../render/theme.js';
-import { addBox, mat, makeTileTexture } from './util.js';
+import { addBox, mat, makeTileTexture, makeLaneNumberTexture } from './util.js';
 
 const hl = POOL.length / 2;
 const hw = POOL.width / 2;
@@ -16,9 +16,9 @@ export function createPool(scene) {
   const t = POOL.wallThickness;
 
   const tileMap = makeTileTexture({ base: '#d8ecec', grout: '#b6ced1', repeat: [5, 10] });
-  const deepMap = makeTileTexture({ base: '#2c98a8', grout: '#1d7482', repeat: [6, 12], seed: 9 });
+  const deepMap = makeTileTexture({ base: '#5ac9d3', grout: '#44a9b4', repeat: [6, 12], seed: 9 });
   const tileMat = mat(THEME.TILE, { roughness: 0.5, map: tileMap, bumpMap: tileMap, bumpScale: 0.01 });
-  const deepTileMat = mat(THEME.TILE_DARK, { roughness: 0.6, map: deepMap, bumpMap: deepMap, bumpScale: 0.012 });
+  const deepTileMat = mat(0xffffff, { roughness: 0.6, map: deepMap, bumpMap: deepMap, bumpScale: 0.012 });
   const copingMat = mat(THEME.COPING, { roughness: 0.9 });
   const lineMat = new THREE.MeshBasicMaterial({ color: THEME.LANE_LINE });
 
@@ -39,13 +39,51 @@ export function createPool(scene) {
   addBox(group, [POOL.width + t * 2, 0.1, cw], [0, 0.02, hl + t + cw / 2], copingMat);
 
   // Guias de fundo: 10 linhas de 25 m apenas na metade norte do tanque.
+  // Linhas com a largura oficial (0,25 m) e interrompidas 2 m antes de cada
+  // cabeceira (marca em T), como em piscina olímpica. Assim elas continuam
+  // legiveis atraves da agua, mesmo a distancia.
+  const laneLineW = 0.25;
+  const lineInset = 2; // distancia da cabeceira ate a marca em T
+  const lineHalf = LANES.length / 2 - lineInset;
   for (let i = 0; i < LANES.count; i++) {
     const z = LANES.regionStartZ + LANES.width * (i + 0.5);
-    addBox(group, [LANES.length - 0.3, 0.02, 0.1], [0, -d + 0.03, z], lineMat);
+    addBox(group, [lineHalf * 2, 0.02, laneLineW], [0, -d + 0.03, z], lineMat);
 
     // Marcas em T a 2 m de cada cabeceira.
-    for (const x of [-(LANES.length / 2 - 2), LANES.length / 2 - 2]) {
-      addBox(group, [0.08, 0.02, 0.9], [x, -d + 0.03, z], lineMat);
+    for (const x of [-lineHalf, lineHalf]) {
+      addBox(group, [laneLineW, 0.02, 0.7], [x, -d + 0.03, z], lineMat);
+    }
+
+    // Numeros de raia pintados no fundo, no espaco livre junto as cabeceiras.
+    const numMat = new THREE.MeshBasicMaterial({
+      map: makeLaneNumberTexture(String(i + 1)),
+      transparent: true,
+      depthWrite: false
+    });
+    for (const [x, rotZ] of [
+      [-(lineHalf + 0.9), -Math.PI / 2],
+      [lineHalf + 0.9, Math.PI / 2]
+    ]) {
+      const num = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), numMat);
+      num.rotation.x = -Math.PI / 2;
+      num.rotation.z = rotZ;
+      num.position.set(x, -d + 0.035, z);
+      group.add(num);
+    }
+  }
+
+  // Marcas nas paredes: as linhas de raia sobem pela parede ate a linha d'agua.
+  // Ficam 1,5 cm para dentro do tanque para nao brigarem com o azulejo (z-fighting).
+  const wallMarkH = d - 0.28;
+  for (let i = 0; i < LANES.count; i++) {
+    const z = LANES.regionStartZ + LANES.width * (i + 0.5);
+    for (const sx of [-1, 1]) {
+      addBox(
+        group,
+        [0.03, wallMarkH, laneLineW],
+        [sx * (hw - 0.015), -d + wallMarkH / 2, z],
+        lineMat
+      );
     }
   }
 
@@ -113,11 +151,11 @@ export function createPool(scene) {
         float r2 = sin(p.y * 2.4 - uTime * 1.05 + p.x * 0.42) * 0.5 + 0.5;
         float r3 = sin((p.x + p.y) * 4.2 + uTime * 1.9) * 0.5 + 0.5;
         float ripple = r1 * 0.42 + r2 * 0.38 + r3 * 0.20;
-        vec3 col = mix(uDeep, uShallow, 0.60 + ripple * 0.16);
+        vec3 col = mix(uDeep, uShallow, 0.64 + ripple * 0.16);
 
         // Reflexo do ceu nublado + fresnel.
         float fres = pow(1.0 - clamp(V.y, 0.0, 1.0), 3.0);
-        col = mix(col, vec3(0.72, 0.92, 0.93), fres * 0.42);
+        col = mix(col, vec3(0.72, 0.92, 0.93), fres * 0.30);
 
         // Normal analitica (ondas + ripples finos).
         float e = 0.08;
@@ -140,7 +178,13 @@ export function createPool(scene) {
         foam *= smoothstep(0.0, 0.5, fres + 0.25);
         col = mix(col, vec3(0.93, 0.98, 0.98), foam * 0.22);
 
-        gl_FragColor = vec4(col, 0.93);
+        // Agua translucida: o fundo e as marcas do tanque aparecem com
+        // clareza quando vistos de cima, e o reflexo do ceu assume a
+        // distancia (fresnel).
+        float alpha = mix(0.52, 0.70, fres);
+        alpha = mix(alpha, 0.90, foam * 0.7);
+
+        gl_FragColor = vec4(col, alpha);
       }
     `
   });

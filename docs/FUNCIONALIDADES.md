@@ -31,7 +31,12 @@ documento é a referência detalhada das features.
 
 - Superfície com **shader próprio**: ondulação variada, mistura raso/profundo,
   fresnel, reflexo difuso do céu e espuma sutil nas cristas.
+- **Água translúcida** (alpha ≈ 0,52 a 0,70 conforme o ângulo de visão): piso,
+  raias e nadadores submersos continuam legíveis mesmo a distância.
 - Cor turquesa clara, calibrada para lembrar a referência real.
+- **Marcas do tanque visíveis através da água**: linhas de raia de 0,25 m no
+  piso (interrompidas 2 m antes de cada cabeceira, com marcas em T), números
+  de raia pintados no fundo e faixas escuras subindo pelas paredes.
 - **Espuma animada** nos nadadores: halo irregular, rastro branco e respingos
   junto ao corpo, além de bolhas que sobem, balançam e somem.
 - A animação roda em `agents.update(t)`; os corpos permanecem estáticos (sem
