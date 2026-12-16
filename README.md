@@ -46,6 +46,7 @@ O servidor próprio responde em `/health` com HTTP 200. Isso evita o falso erro
 | `B` | Liga/desliga o overlay das bounding boxes YOLO |
 | `R` | Randomiza nadadores + jitter de câmera (domain randomization) |
 | `P` | Exporta o frame atual: PNG + `.txt` YOLO + `data.yaml` |
+| Painel | Slider "Qualidade da câmera" (1 = ruim/antiga, 10 = nítida) |
 
 ## Estrutura
 

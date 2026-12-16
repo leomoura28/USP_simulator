@@ -137,12 +137,12 @@ export const DATASET = {
   valSplit: 0.1
 };
 
-// Pixelacao do display (nao altera a exportacao do dataset). Cada unidade
-// multiplica o tamanho aparente do pixel renderizado; 1 = resolucao nativa.
-export const PIXELATION = {
-  default: 2,
+// Qualidade simulada da camera (1 = camera ruim/antiga, 10 = nitida).
+// Controla resolucao interna, ruido, compressao, aberracao e vinheta.
+export const CAMERA_QUALITY = {
+  default: 7,
   min: 1,
-  max: 12
+  max: 10
 };
 
 export const AGENTS = {

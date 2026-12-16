@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { THEME } from './render/theme.js';
 import { createSky } from './render/sky.js';
 import { createLighting } from './render/lighting.js';
@@ -8,7 +12,7 @@ import { createBBoxOverlay } from './debug/bboxOverlay.js';
 import { buildAnnotations } from './dataset/yoloExporter.js';
 import { exportCurrentFrame } from './dataset/batchRunner.js';
 import { createRandomizer } from './dataset/randomizer.js';
-import { DATASET, PIXELATION } from './config.js';
+import { DATASET, CAMERA_QUALITY } from './config.js';
 
 const canvas = document.getElementById('app-canvas');
 const label = document.getElementById('camera-label');
@@ -23,7 +27,6 @@ const renderer = new THREE.WebGLRenderer({
   powerPreference: 'high-performance'
 });
 const basePixelRatio = Math.min(window.devicePixelRatio, 2);
-let pixelFactor = 1;
 renderer.setPixelRatio(basePixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -58,29 +61,149 @@ const cameraController = createCameraController(camera, (name, index) => {
 });
 
 // ---------------------------------------------------------------------------
-// Regulador de pixelacao do display: reduz a resolucao interna do renderer
-// e o CSS amplia com image-rendering: pixelated (aspecto de baixa resolucao).
+// Simulacao de camera de baixa qualidade (pos-processamento):
+// baixa resolucao interna com upscale suave, ruido de sensor, compressao em
+// blocos, aberracao cromatica, leve perda de foco e vinheta.
 // ---------------------------------------------------------------------------
-const pixelInput = document.getElementById('pixel-size');
-const pixelValue = document.getElementById('pixel-value');
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+composer.addPass(new OutputPass());
+const cameraQualityPass = new ShaderPass({
+  uniforms: {
+    tDiffuse: { value: null },
+    uTime: { value: 0 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+    uNoise: { value: 0 },
+    uBlock: { value: 1 },
+    uBlockMix: { value: 0 },
+    uLevels: { value: 64 },
+    uAberration: { value: 0 },
+    uVignette: { value: 0 },
+    uSoftness: { value: 0 }
+  },
+  vertexShader: `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform float uTime;
+    uniform vec2 uResolution;
+    uniform float uNoise;
+    uniform float uBlock;
+    uniform float uBlockMix;
+    uniform float uLevels;
+    uniform float uAberration;
+    uniform float uVignette;
+    uniform float uSoftness;
+    varying vec2 vUv;
 
-pixelInput.min = String(PIXELATION.min);
-pixelInput.max = String(PIXELATION.max);
-pixelInput.value = String(PIXELATION.default);
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+    }
 
-function applyPixelation(factor) {
-  const value = Math.min(PIXELATION.max, Math.max(PIXELATION.min, Math.round(factor)));
-  pixelFactor = value;
-  renderer.setPixelRatio(basePixelRatio / value);
+    void main() {
+      vec2 uv = vUv;
+      vec2 centered = uv - 0.5;
+      float r2 = dot(centered, centered);
+
+      // Aberracao cromatica radial: canais R e B deslocados para fora.
+      vec2 ca = centered * uAberration * (0.4 + r2 * 2.5);
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + ca).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - ca).b;
+
+      // Perda de foco da lente: mistura leve com 4 vizinhos diagonais.
+      if (uSoftness > 0.001) {
+        vec2 px = (uSoftness / uResolution) * 2.0;
+        vec3 blur = texture2D(tDiffuse, uv + vec2(px.x, px.y)).rgb
+                  + texture2D(tDiffuse, uv + vec2(-px.x, px.y)).rgb
+                  + texture2D(tDiffuse, uv + vec2(px.x, -px.y)).rgb
+                  + texture2D(tDiffuse, uv + vec2(-px.x, -px.y)).rgb;
+        col = mix(col, blur * 0.25, 0.55);
+      }
+
+      // Compressao com blocos: aproxima a cor da celula pela media do bloco.
+      if (uBlockMix > 0.001) {
+        vec2 blockPx = floor(gl_FragCoord.xy / uBlock) * uBlock;
+        vec2 halfBlock = vec2(uBlock * 0.5);
+        vec3 blockCol = (
+          texture2D(tDiffuse, (blockPx + vec2(0.25) * uBlock) / uResolution).rgb +
+          texture2D(tDiffuse, (blockPx + vec2(0.75, 0.25) * uBlock) / uResolution).rgb +
+          texture2D(tDiffuse, (blockPx + vec2(0.25, 0.75) * uBlock) / uResolution).rgb +
+          texture2D(tDiffuse, (blockPx + vec2(0.75) * uBlock) / uResolution).rgb
+        ) * 0.25;
+        float inside = 0.5 - abs(fract(gl_FragCoord.xy / uBlock) - 0.5);
+        float edge = 1.0 - smoothstep(0.0, 0.18, min(inside.x, inside.y) / max(uBlock, 1.0));
+        col = mix(col, blockCol, uBlockMix * (0.35 + 0.65 * edge));
+      }
+
+      // Quantizacao de cor (baixo bitrate / poucos niveis).
+      col = floor(col * uLevels + 0.5) / uLevels;
+
+      // Ruido de sensor temporal (grao + um pouco de ruido cromatico).
+      if (uNoise > 0.001) {
+        vec2 px = floor(gl_FragCoord.xy);
+        float g1 = hash(px + vec2(uTime * 37.0, uTime * 17.0)) - 0.5;
+        float g2 = hash(px.yx + vec2(uTime * 11.3, uTime * 23.7)) - 0.5;
+        col += vec3(g1, mix(g1, g2, 0.4), g2) * uNoise;
+      }
+
+      // Vinheta de lente barata.
+      col *= 1.0 - uVignette * smoothstep(0.12, 0.85, r2 * 1.6);
+
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }
+  `
+});
+composer.addPass(cameraQualityPass);
+
+const qualityInput = document.getElementById('camera-quality');
+const qualityValue = document.getElementById('quality-value');
+const bufferSize = new THREE.Vector2();
+
+function applyCameraQuality(quality) {
+  const q = Math.min(
+    CAMERA_QUALITY.max,
+    Math.max(CAMERA_QUALITY.min, Math.round(quality))
+  );
+  const t = (q - CAMERA_QUALITY.min) / (CAMERA_QUALITY.max - CAMERA_QUALITY.min);
+  const d = 1 - t;
+
+  // Resolucao interna: 25% da tela na pior qualidade, 100% na melhor.
+  const resFactor = 0.25 + 0.75 * t;
+  const pixelRatio = basePixelRatio * resFactor;
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
-  pixelValue.textContent = `${value}×`;
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(window.innerWidth, window.innerHeight);
+  renderer.getDrawingBufferSize(bufferSize);
+
+  const u = cameraQualityPass.uniforms;
+  u.uResolution.value.copy(bufferSize);
+  u.uNoise.value = d * 0.16;
+  u.uBlock.value = Math.max(1, Math.round(1 + d * 5));
+  u.uBlockMix.value = d * 0.65;
+  u.uLevels.value = 14 + t * 50;
+  u.uAberration.value = d * 0.018;
+  u.uVignette.value = 0.06 + d * 0.42;
+  u.uSoftness.value = 0.15 + d * 1.6;
+
+  qualityValue.textContent = `${q}/${CAMERA_QUALITY.max}`;
 }
 
-pixelInput.addEventListener('input', () => {
-  applyPixelation(parseInt(pixelInput.value, 10));
+qualityInput.min = String(CAMERA_QUALITY.min);
+qualityInput.max = String(CAMERA_QUALITY.max);
+qualityInput.value = String(CAMERA_QUALITY.default);
+qualityInput.addEventListener('input', () => {
+  applyCameraQuality(parseInt(qualityInput.value, 10));
 });
 
-applyPixelation(PIXELATION.default);
+applyCameraQuality(CAMERA_QUALITY.default);
 
 const randomizer = createRandomizer({
   agents: world.agents,
@@ -118,7 +241,8 @@ window.addEventListener('keydown', (event) => {
         scene,
         camera,
         agents: world.agents,
-        prefix: `frame-${Date.now()}`
+        prefix: `frame-${Date.now()}`,
+        render: () => composer.render()
       });
       break;
   }
@@ -127,15 +251,14 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(basePixelRatio / pixelFactor);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  applyCameraQuality(parseInt(qualityInput.value, 10));
   overlay.resize();
 });
 
 // Exposto para inspecao/automacao de testes no console.
 window.__usp = {
   scene, camera, renderer, world, cameraController, randomizer, overlay,
-  setPixelation: applyPixelation,
+  setCameraQuality: applyCameraQuality,
   buildAnnotations: () => buildAnnotations(world.agents, camera, DATASET.imageWidth, DATASET.imageHeight)
 };
 
@@ -154,7 +277,8 @@ function animate() {
   world.pool.update(t, camera);
   world.agents.update(t);
 
-  renderer.render(scene, camera);
+  cameraQualityPass.uniforms.uTime.value = t;
+  composer.render();
 
   if (firstFrame) {
     firstFrame = false;

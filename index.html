@@ -20,10 +20,9 @@
       width: 100vw;
       height: 100vh;
       outline: none;
-      image-rendering: pixelated;
     }
 
-    #pixel-panel {
+    #quality-panel {
       position: fixed;
       right: 16px;
       top: 16px;
@@ -36,21 +35,21 @@
       font: 12px/1.3 system-ui, sans-serif;
       user-select: none;
     }
-    #pixel-panel .row {
+    #quality-panel .row {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    #pixel-panel .row-head {
+    #quality-panel .row-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
     }
-    #pixel-panel .value {
+    #quality-panel .value {
       color: #9fe7e0;
       font-variant-numeric: tabular-nums;
     }
-    #pixel-panel input[type="range"] {
+    #quality-panel input[type="range"] {
       width: 100%;
       accent-color: #5fe0d0;
       cursor: pointer;
@@ -146,13 +145,13 @@
 <body>
   <canvas id="app-canvas"></canvas>
   <div id="camera-label"></div>
-  <div id="pixel-panel">
+  <div id="quality-panel">
     <label class="row">
       <span class="row-head">
-        <span>Pixelado</span>
-        <span class="value" id="pixel-value">1×</span>
+        <span>Qualidade da câmera</span>
+        <span class="value" id="quality-value">7/10</span>
       </span>
-      <input type="range" id="pixel-size" min="1" max="12" step="1" value="1">
+      <input type="range" id="camera-quality" min="1" max="10" step="1" value="7">
     </label>
   </div>
   <div id="loader">
