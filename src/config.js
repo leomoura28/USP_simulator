@@ -137,6 +137,15 @@ export const DATASET = {
   valSplit: 0.1
 };
 
+// Desfoque do display (nao afeta a exportacao do dataset). Valores iniciais
+// mais altos aproximam a suavidade das fotos/imagens de referencia.
+export const BLUR = {
+  globalDefault: 3.5,   // px, filtro CSS aplicado sobre todo o canvas
+  globalMax: 15,
+  waterDefault: 6,      // 0..waterMax, suaviza ondas/reflexos/espuma da agua
+  waterMax: 10
+};
+
 export const AGENTS = {
   swimmerCount: 10,        // um nadador em cada raia de 25 m
   swimmerEndClearance: 1.5, // margem segura dos nadadores em relacao as cabeceiras

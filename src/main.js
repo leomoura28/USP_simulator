@@ -8,7 +8,7 @@ import { createBBoxOverlay } from './debug/bboxOverlay.js';
 import { buildAnnotations } from './dataset/yoloExporter.js';
 import { exportCurrentFrame } from './dataset/batchRunner.js';
 import { createRandomizer } from './dataset/randomizer.js';
-import { DATASET } from './config.js';
+import { DATASET, BLUR } from './config.js';
 
 const canvas = document.getElementById('app-canvas');
 const label = document.getElementById('camera-label');
@@ -54,6 +54,46 @@ const overlay = createBBoxOverlay();
 const cameraController = createCameraController(camera, (name, index) => {
   label.textContent = `${name}  ·  [1] guarita  [2] panoramica  [3] close  [B] boxes  [R] randomizar  [P] exportar`;
 });
+
+// ---------------------------------------------------------------------------
+// Regulador de desfoque do display
+// ---------------------------------------------------------------------------
+const root = document.documentElement;
+const globalBlurInput = document.getElementById('blur-global');
+const waterBlurInput = document.getElementById('blur-water');
+const globalBlurValue = document.getElementById('blur-global-value');
+const waterBlurValue = document.getElementById('blur-water-value');
+
+globalBlurInput.min = '0';
+globalBlurInput.max = String(BLUR.globalMax);
+globalBlurInput.value = String(BLUR.globalDefault);
+waterBlurInput.min = '0';
+waterBlurInput.max = String(BLUR.waterMax);
+waterBlurInput.value = String(BLUR.waterDefault);
+
+function applyGlobalBlur(px) {
+  const value = Math.min(BLUR.globalMax, Math.max(0, px));
+  root.style.setProperty('--global-blur', `${value}px`);
+  // Escala extra para esconder a borda desbotada do filtro CSS.
+  root.style.setProperty('--blur-scale', String(1 + value / 200));
+  globalBlurValue.textContent = `${value.toFixed(1)} px`;
+}
+
+function applyWaterBlur(amount) {
+  const value = Math.min(BLUR.waterMax, Math.max(0, amount));
+  world.pool.uniforms.uWaterBlur.value = value;
+  waterBlurValue.textContent = value.toFixed(1);
+}
+
+globalBlurInput.addEventListener('input', () => {
+  applyGlobalBlur(parseFloat(globalBlurInput.value));
+});
+waterBlurInput.addEventListener('input', () => {
+  applyWaterBlur(parseFloat(waterBlurInput.value));
+});
+
+applyGlobalBlur(BLUR.globalDefault);
+applyWaterBlur(BLUR.waterDefault);
 
 const randomizer = createRandomizer({
   agents: world.agents,
@@ -107,6 +147,8 @@ window.addEventListener('resize', () => {
 // Exposto para inspecao/automacao de testes no console.
 window.__usp = {
   scene, camera, renderer, world, cameraController, randomizer, overlay,
+  setGlobalBlur: applyGlobalBlur,
+  setWaterBlur: applyWaterBlur,
   buildAnnotations: () => buildAnnotations(world.agents, camera, DATASET.imageWidth, DATASET.imageHeight)
 };
 
