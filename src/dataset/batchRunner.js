@@ -22,12 +22,8 @@ export function downloadText(text, filename) {
  * Exporta o frame atual: PNG + .txt YOLO + data.yaml.
  * Requer renderer com preserveDrawingBuffer: true.
  */
-export function exportCurrentFrame({ renderer, scene, camera, agents, prefix = 'frame', render }) {
-  if (render) {
-    render();
-  } else {
-    renderer.render(scene, camera);
-  }
+export function exportCurrentFrame({ renderer, scene, camera, agents, prefix = 'frame' }) {
+  renderer.render(scene, camera);
 
   const width = DATASET.imageWidth;
   const height = DATASET.imageHeight;

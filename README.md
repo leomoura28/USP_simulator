@@ -46,7 +46,7 @@ O servidor próprio responde em `/health` com HTTP 200. Isso evita o falso erro
 | `B` | Liga/desliga o overlay das bounding boxes YOLO |
 | `R` | Randomiza nadadores + jitter de câmera (domain randomization) |
 | `P` | Exporta o frame atual: PNG + `.txt` YOLO + `data.yaml` |
-| Painel | Slider "Qualidade da câmera" (1 = ruim/antiga, 10 = nítida) |
+| Painel | Slider "Pixelado" (`1×–12×`) no canto superior direito do display |
 
 ## Estrutura
 
@@ -102,7 +102,7 @@ Implementado:
 - projeção YOLO real (AABB de mundo -> tela, clipping `[0,1]`);
 - overlay de bounding boxes e exportação PNG/TXT/YAML.
 
-Ainda pendente (ver `fases_do_projeto/`):
+Ainda pendente:
 
 - poses articuladas de nado (livre, peito, borboleta, costas);
 - esteira/espuma realista e turbidez variável;
@@ -119,10 +119,8 @@ Ainda pendente (ver `fases_do_projeto/`):
 
 ## Documentação
 
-- [`docs/FUNCIONALIDADES.md`](./docs/FUNCIONALIDADES.md): inventário detalhado
-  das features implementadas (cenário, humanos, multidão, água, câmeras, YOLO,
-  configuração e limitações).
+- [`docs/TENTATIVA_CAMERA_QUALIDADE.md`](./docs/TENTATIVA_CAMERA_QUALIDADE.md):
+  registro da tentativa de simular câmera de baixa qualidade (ficou escura/preta
+  e foi revertida para a pixelação simples).
 - `ref/`: fotos e GeoJSON de origem.
 - `ref_reais/`: frames reais de evento (usar apenas como referência visual).
-- `path.md`: guia completo do gêmeo digital.
-- `fases_do_projeto/`: plano de implementação por fases.
