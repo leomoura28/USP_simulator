@@ -8,7 +8,7 @@ import { createBBoxOverlay } from './debug/bboxOverlay.js';
 import { buildAnnotations } from './dataset/yoloExporter.js';
 import { exportCurrentFrame } from './dataset/batchRunner.js';
 import { createRandomizer } from './dataset/randomizer.js';
-import { DATASET, PIXELATION } from './config.js';
+import { DATASET, PIXELATION, CAMERA_EFFECTS } from './config.js';
 
 const canvas = document.getElementById('app-canvas');
 const label = document.getElementById('camera-label');
@@ -82,6 +82,45 @@ pixelInput.addEventListener('input', () => {
 
 applyPixelation(PIXELATION.default);
 
+// ---------------------------------------------------------------------------
+// Efeitos de camera do display: desfoque de lente + granulacao/vinheta sutis.
+// Tudo e aplicado em CSS sobre o canvas final; o render WebGL continua direto,
+// preservando ACES/sRGB e sem risco de tela preta.
+// ---------------------------------------------------------------------------
+const rootStyle = document.documentElement.style;
+const blurInput = document.getElementById('blur-size');
+const blurValue = document.getElementById('blur-value');
+
+rootStyle.setProperty('--camera-saturation', String(CAMERA_EFFECTS.saturation));
+rootStyle.setProperty('--camera-contrast', String(CAMERA_EFFECTS.contrast));
+rootStyle.setProperty('--camera-grain-opacity', String(CAMERA_EFFECTS.grain));
+rootStyle.setProperty('--camera-vignette', String(CAMERA_EFFECTS.vignette));
+
+blurInput.min = String(CAMERA_EFFECTS.blur.min);
+blurInput.max = String(CAMERA_EFFECTS.blur.max);
+blurInput.step = String(CAMERA_EFFECTS.blur.step);
+blurInput.value = String(CAMERA_EFFECTS.blur.default);
+
+let currentBlur = CAMERA_EFFECTS.blur.default;
+
+function applyCameraBlur(amount) {
+  const { min, max } = CAMERA_EFFECTS.blur;
+  const value = Math.min(max, Math.max(min, Number(amount) || 0));
+  currentBlur = value;
+  // Escala minima para esconder a borda transparente que o blur cria.
+  const minDim = Math.max(1, Math.min(window.innerWidth, window.innerHeight));
+  const scale = 1 + (value * 2.5) / minDim;
+  rootStyle.setProperty('--camera-blur', `${value}px`);
+  rootStyle.setProperty('--camera-scale', String(scale));
+  blurValue.textContent = `${value.toFixed(1)} px`;
+}
+
+blurInput.addEventListener('input', () => {
+  applyCameraBlur(parseFloat(blurInput.value));
+});
+
+applyCameraBlur(CAMERA_EFFECTS.blur.default);
+
 const randomizer = createRandomizer({
   agents: world.agents,
   lighting,
@@ -129,6 +168,7 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(basePixelRatio / pixelFactor);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  applyCameraBlur(currentBlur);
   overlay.resize();
 });
 
@@ -136,6 +176,7 @@ window.addEventListener('resize', () => {
 window.__usp = {
   scene, camera, renderer, world, cameraController, randomizer, overlay,
   setPixelation: applyPixelation,
+  setCameraBlur: applyCameraBlur,
   buildAnnotations: () => buildAnnotations(world.agents, camera, DATASET.imageWidth, DATASET.imageHeight)
 };
 

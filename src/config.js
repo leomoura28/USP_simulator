@@ -145,6 +145,23 @@ export const PIXELATION = {
   max: 12
 };
 
+// Efeitos de camera do display (nao alteram a exportacao do dataset).
+// O desfoque e aplicado via CSS sobre o canvas final, preservando o pipeline
+// de cor/tone mapping do render direto. Granulacao, vinheta e leve perda de
+// saturacao/contraste completam o aspecto de camera barata vista de longe.
+export const CAMERA_EFFECTS = {
+  blur: {
+    default: 1.8, // px
+    min: 0,
+    max: 10,
+    step: 0.1
+  },
+  grain: 0.06,        // opacidade da granulacao do sensor
+  vignette: 0.26,     // escurecimento progressivo nos cantos
+  saturation: 0.94,   // leve dessaturacao atmosferica
+  contrast: 0.97      // leve perda de contraste a distancia
+};
+
 export const AGENTS = {
   swimmerCount: 10,        // um nadador em cada raia de 25 m
   swimmerEndClearance: 1.5, // margem segura dos nadadores em relacao as cabeceiras

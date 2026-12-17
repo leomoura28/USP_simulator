@@ -46,7 +46,7 @@ O servidor próprio responde em `/health` com HTTP 200. Isso evita o falso erro
 | `B` | Liga/desliga o overlay das bounding boxes YOLO |
 | `R` | Randomiza nadadores + jitter de câmera (domain randomization) |
 | `P` | Exporta o frame atual: PNG + `.txt` YOLO + `data.yaml` |
-| Painel | Slider "Pixelado" (`1×–12×`) no canto superior direito do display |
+| Painel | Sliders "Pixelado" (`1×–12×`) e "Desfoque" (`0–10 px`) no canto superior direito do display |
 
 ## Estrutura
 

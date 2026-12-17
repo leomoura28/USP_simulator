@@ -23,17 +23,21 @@ controlado por um único slider de **Qualidade da câmera** (`1–10`).
    - **Resultado:** continuou escura/preta para o usuário; a tentativa foi
      revertida.
 
-## Estado final
+## Estado atual
 
-O projeto voltou para a **pixelação simples** (`image-rendering: pixelated`),
-controlada por um único slider **Pixelado** (`1×–12×`) no canto superior
-direito do display. A configuração fica em `src/config.js` (`PIXELATION`).
+O projeto usa a **pixelação simples** (`image-rendering: pixelated`),
+controlada pelo slider **Pixelado** (`1×–12×`), e agora soma a ela um
+**desfoque de lente** (`0–10 px`) e efeitos sutis de câmera à distância
+(granulação de sensor, vinheta e leve perda de saturação/contraste). Tudo é
+aplicado em CSS sobre o canvas final, sem render targets e preservando o
+pipeline de cor ACES/sRGB do render direto. As configurações ficam em
+`src/config.js` (`PIXELATION` e `CAMERA_EFFECTS`).
 
 ## Ideias para retomar depois
 
 - Investigar o pipeline de cor/tone mapping antes de reintroduzir
-  pós-processamento (comparar pixels do render direto vs. via render target).
+  pós-processamento WebGL (comparar pixels do render direto vs. via render target).
 - Validar com um screenshot real num navegador headless antes de manter a
   alteração.
-- Avaliar ruído/compressão num canvas 2D separado ou em shader aplicado direto
-  sobre o canvas, preservando o render direto original.
+- Avaliar aberração cromática/compressão em um canvas 2D separado, mantendo o
+  canvas WebGL original intacto.
