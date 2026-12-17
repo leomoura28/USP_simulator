@@ -140,7 +140,7 @@ export const DATASET = {
 // Pixelacao do display (nao altera a exportacao do dataset). Cada unidade
 // multiplica o tamanho aparente do pixel renderizado; 1 = resolucao nativa.
 export const PIXELATION = {
-  default: 2,
+  default: 3,
   min: 1,
   max: 12
 };
@@ -151,7 +151,7 @@ export const PIXELATION = {
 // saturacao/contraste completam o aspecto de camera barata vista de longe.
 export const CAMERA_EFFECTS = {
   blur: {
-    default: 1.8, // px
+    default: 1.0, // px
     min: 0,
     max: 10,
     step: 0.1
